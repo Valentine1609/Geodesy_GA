@@ -2255,17 +2255,36 @@ public class GeodeticNetworkGenerator : MonoBehaviour
             }
         }
 
-        // 3. Проверка что точка находится на земле
-        float rayStart = Mathf.Max(bounds.max.y + 10f, spawn.y + 10f);
-        if (!Physics.Raycast(spawn + Vector3.up * rayStart, Vector3.down,
-            out RaycastHit hit, rayStart + 50f, groundLayer))
+        // 3. Проверка что точка находится на земле.
+        // Ищем именно поверхность земли под XZ станции и пропускаем здания/станции,
+        // чтобы при высоком здании raycast не ставил тахеометр на крышу или чужой коллайдер.
+        float rayStart = Mathf.Max(raycastHeight, bounds.size.y + 10f, 20f);
+        Vector3 rayOrigin = new Vector3(spawn.x, Mathf.Max(spawn.y + rayStart, bounds.max.y + 10f), spawn.z);
+        float rayDistance = Mathf.Max(rayOrigin.y - (bounds.min.y - 50f), rayStart + 50f);
+
+        RaycastHit[] groundHits = Physics.RaycastAll(
+            rayOrigin,
+            Vector3.down,
+            rayDistance,
+            groundLayer,
+            QueryTriggerInteraction.Ignore);
+
+        RaycastHit? groundHit = groundHits
+            .Where(h => h.collider != null
+                && !HasTagInHierarchy(h.collider.transform, "building")
+                && !HasTagInHierarchy(h.collider.transform, "total_station"))
+            .OrderBy(h => h.distance)
+            .Cast<RaycastHit?>()
+            .FirstOrDefault();
+
+        if (!groundHit.HasValue)
         {
             Debug.LogWarning($"Не удалось найти землю под позицией: {spawn}");
             return false;
         }
 
         // Корректируем позицию на высоту земли
-        spawn = hit.point;
+        spawn = groundHit.Value.point;
 
         // 4. Финальная проверка после коррекции высоты
         if (IsInsideAnyBuilding(spawn))
