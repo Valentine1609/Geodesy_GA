@@ -24,7 +24,7 @@ public class GeodeticNetworkGenerator : MonoBehaviour
     public LayerMask groundLayer;
     public LayerMask obstacleLayer;
     [Header("Ограничения количества станций")]
-    public int minStations = 4;
+    public int minStations = 2;
     [Header("py файл (указываем через Inspector)")]
     [Header("СКО")]
     public TMP_InputField directionStdevInput;
@@ -41,6 +41,9 @@ public class GeodeticNetworkGenerator : MonoBehaviour
     public float gizmoSphereSize = 0.3f;    // размер сфер для кандидатов
     public float condScale = 1000f;         // масштаб для нормализации цвета
     private List<(Vector3 pos, double cond)> lastSuggestions;  // сохраняем последние кандидаты
+    public Transform[] startPoints;
+    public bool useTaggedPoints = true;
+    public string startPointTag = "StartPoint";
 
 
     private GameObject targetBuilding;
@@ -55,6 +58,7 @@ public class GeodeticNetworkGenerator : MonoBehaviour
 
     private List<Station> selectedStations = new List<Station>();
     private List<Transform> grades = new List<Transform>();
+    private List<Vector3> startingPoints = new List<Vector3>();
     private Vector3 groundPos;
     private float alignmentPenalty;
 
@@ -62,6 +66,7 @@ public class GeodeticNetworkGenerator : MonoBehaviour
     {
         if (parentContainer == null) parentContainer = this.transform;
     }
+
 
     private void Start()
     {
@@ -90,6 +95,29 @@ public class GeodeticNetworkGenerator : MonoBehaviour
         }
         string buildingName = buildingDropdown.options[buildingDropdown.value].text;
         targetBuilding = GameObject.Find(buildingName);
+    }
+
+    private void FindStartingPoints()
+    {
+        startingPoints.Clear();
+
+        // Ищем все объекты с тегом "point_start" (красные маркеры)
+        GameObject[] markers = GameObject.FindGameObjectsWithTag("point_start");
+
+        foreach (var marker in markers)
+        {
+            startingPoints.Add(marker.transform.position);
+            Debug.Log($"✅ Найдена стартовая точка: {marker.name} в позиции {marker.transform.position}");
+        }
+
+        if (startingPoints.Count == 0)
+        {
+            Debug.LogWarning("⚠️ Не найдено стартовых точек (point_start)!");
+        }
+        else
+        {
+            Debug.Log($" Найдено {startingPoints.Count} стартовых точек для построения ЗАМКНУТОЙ сети");
+        }
     }
 
 
@@ -134,9 +162,11 @@ public class GeodeticNetworkGenerator : MonoBehaviour
 
     public void OnGenerateButtonPressed()
     {
+
         GenerateNetwork();
-        ExportXML();
-        RunPython();
+        FindStartingPoints();
+        ExportXML(); // 
+        RunPython(); // 
         PrintNetworkReport();
         ExportStationsToCSV();
         //PerformAdjustmentUsingExistingMatrix();
@@ -151,14 +181,47 @@ public class GeodeticNetworkGenerator : MonoBehaviour
             return;
         }
 
-        // ✅ ОТЛАДКА
-        Debug.Log($"[DEBUG] networkPrefab={networkPrefab != null}, " +
-                 $"targetBuilding={targetBuilding != null}, " +
-                 $"groundLayer={groundLayer.value}");
-
         // Очистка
         foreach (Transform t in parentContainer) Destroy(t.gameObject);
         selectedStations.Clear();
+
+        FindStartingPoints();
+
+        if (startPoints != null && startPoints.Length > 0)
+        {
+            Collider buildingCollider = targetBuilding.GetComponent<Collider>();
+
+            foreach (var startPoint in startPoints)
+            {
+                if (startPoint == null) continue;
+
+                Vector3 startPos = startPoint.position;
+
+                // Проверяем что точка не внутри здания
+                if (IsInsideAnyBuilding(startPos))
+                {
+                    Debug.LogWarning($"Стартовая точка {startPoint.name} внутри здания! Пропускаем.");
+                    continue;
+                }
+
+                // Создаем станцию в стартовой точке
+                var startStation = new Station
+                {
+                    position = startPos,
+                    visibleGrades = GetVisibleGradesFromPos(startPos)
+                };
+
+                if (startStation.visibleGrades.Count > 0)
+                {
+                    TryPlaceStation(startStation, buildingCollider);
+                    Debug.Log($"✅ Размещена стартовая станция в {startPoint.name}");
+                }
+                else
+                {
+                    Debug.LogWarning($"️ Из точки {startPoint.name} не видно ни одной марки!");
+                }
+            }
+        }
 
         // Сбор марок
         grades = targetBuilding.GetComponentsInChildren<Transform>()
@@ -166,37 +229,57 @@ public class GeodeticNetworkGenerator : MonoBehaviour
             .ToList();
 
         Debug.Log($"[DEBUG] Найдено марок: {grades.Count}");
-
-        if (grades.Count == 0)
-        {
-            Debug.LogWarning("Нет марок на здании");
-            return;
-        }
-        if (networkPrefab == null || targetBuilding == null)
-        {
-            Debug.LogError("Нет префаба тахеометра или здания");
-            return;
-        }
-
-        // Очистка
-        foreach (Transform t in parentContainer) Destroy(t.gameObject);
-        selectedStations.Clear();
-
-        // Сбор марок
-        grades = targetBuilding.GetComponentsInChildren<Transform>()
-            .Where(t => t.CompareTag("grade") && t.parent.CompareTag("building"))
-            .ToList();
-
         if (grades.Count == 0)
         {
             Debug.LogWarning("Нет марок на здании");
             return;
         }
 
-        // Генетический алгоритм для поиска оптимальной конфигурации станций
+        // ✅ НАЙТИ СТАРТОВЫЕ ТОЧКИ (RedMarker)
+        FindStartingPoints();
+
+        List<Vector3> startPositions = new List<Vector3>();
+
+        if (useTaggedPoints)
+        {
+            GameObject[] taggedPoints = GameObject.FindGameObjectsWithTag(startPointTag);
+            foreach (var point in taggedPoints)
+            {
+                startPositions.Add(point.transform.position);
+            }
+        }
+        else if (startPoints != null)
+        {
+            foreach (var point in startPoints)
+            {
+                if (point != null)
+                    startPositions.Add(point.position);
+            }
+        }
+
+        // Размещение стартовых станций
+        if (startPositions.Count > 0)
+        {
+            Collider buildingCollider = targetBuilding.GetComponent<Collider>();
+
+            foreach (var startPos in startPositions)
+            {
+                if (IsInsideAnyBuilding(startPos)) continue;
+
+                var station = new Station
+                {
+                    position = startPos,
+                    visibleGrades = GetVisibleGradesFromPos(startPos)
+                };
+
+                if (station.visibleGrades.Count > 0)
+                    TryPlaceStation(station, buildingCollider);
+            }
+        }
+        // Генетический алгоритм
         List<Station> bestSolution = RunGeneticAlgorithm();
 
-        // Применяем найденное решение
+        // Применяем решение
         foreach (var station in bestSolution)
         {
             TryPlaceStation(station, targetBuilding.GetComponent<Collider>());
@@ -206,17 +289,73 @@ public class GeodeticNetworkGenerator : MonoBehaviour
         DebugStationCoverage(bestSolution);
     }
 
+
+    private void CreateStationsFromStartingPoints(List<Station> existingStations)
+    {
+        Collider buildingCollider = targetBuilding.GetComponent<Collider>();
+
+        Debug.Log($" Создание первых станций от {startingPoints.Count} стартовых точек...");
+
+        foreach (var startPoint in startingPoints)
+        {
+            // Ищем ближайшую станцию из генетического алгоритма
+            Station nearestStation = null;
+            float minDistance = float.MaxValue;
+
+            foreach (var station in existingStations)
+            {
+                float dist = Vector3.Distance(startPoint, station.position);
+                if (dist < minDistance)
+                {
+                    minDistance = dist;
+                    nearestStation = station;
+                }
+            }
+
+            // Создаем станцию в точке старта или рядом с ней
+            if (nearestStation != null && minDistance < 10f)
+            {
+                // Используем позицию ближайшей станции
+                Debug.Log($" Создаем станцию near стартовой точки: {startPoint} (расстояние {minDistance:F1}м)");
+                TryPlaceStation(nearestStation, buildingCollider);
+            }
+            else
+            {
+                // Создаем новую станцию прямо в стартовой точке
+                Debug.Log($"📍 Создаем станцию В стартовой точке: {startPoint}");
+
+                var startPointStation = new Station
+                {
+                    position = startPoint,
+                    visibleGrades = new HashSet<Transform>()
+                };
+
+                // Проверяем какие марки видны из стартовой точки
+                startPointStation.visibleGrades = GetVisibleGradesFromPos(startPoint);
+
+                if (startPointStation.visibleGrades.Count > 0)
+                {
+                    TryPlaceStation(startPointStation, buildingCollider);
+                }
+                else
+                {
+                    Debug.LogWarning($"⚠️ Из стартовой точки {startPoint} не видно ни одной марки!");
+                }
+            }
+        }
+    }
+
     private Dictionary<Vector3Int, HashSet<Transform>> visibilityCache = new Dictionary<Vector3Int, HashSet<Transform>>();
 
 
     // Основной метод генетического алгоритма
     private List<Station> RunGeneticAlgorithm()
     {
-        // Очищаем кэш перед началом
+        // 1. Очищаем кэш перед началом
         if (visibilityCache != null)
             visibilityCache.Clear();
 
-        // ЗАЩИТА: Проверяем, что есть марки
+        // 2. ЗАЩИТА: Проверяем, что есть марки
         if (grades == null || grades.Count == 0)
         {
             Debug.LogError("Нет марок для генерации сети!");
@@ -232,49 +371,59 @@ public class GeodeticNetworkGenerator : MonoBehaviour
             return new List<Station>();
         }
 
-        // АДАПТИВНЫЕ ПАРАМЕТРЫ В ЗАВИСИМОСТИ ОТ КОЛИЧЕСТВА МАРОК
-        // ЗАЩИТА ОТ ДЕЛЕНИЯ НА НОЛЬ: используем Mathf.Max(1, grades.Count)
+        // 3. АДАПТИВНЫЕ ПАРАМЕТРЫ В ЗАВИСИМОСТИ ОТ КОЛИЧЕСТВА МАРОК
         float stationCountFactor = Mathf.Clamp(Mathf.Max(1, grades.Count) / 10f, 0.5f, 3f);
-
-        // ЗАЩИТА: убеждаемся, что stationCountFactor не равен нулю
         if (stationCountFactor <= 0) stationCountFactor = 1f;
 
-        int populationSize = Mathf.Clamp(grades.Count * 4, 40, 90); // расширенная популяция для поиска станций с обеих сторон
-        int generations = Mathf.Clamp(grades.Count * 8, 80, 180);   // больше поколений для замкнутого хода и хорошей обусловленности
-        float mutationRate = 0.35f; // ниже стартовая мутация: меньше ломает найденные двухсторонние решения
-        float crossoverRate = 0.85f; // высокий шанс кроссовера для комбинирования сторон здания
-        int eliteCount = Mathf.Clamp(populationSize / 6, 5, 12); // больше элиты, чтобы сохранять удачные ходы
-
-        // ЗАЩИТА: проверяем, что eliteCount не отрицательный
-        eliteCount = Mathf.Max(2, eliteCount);
+        int populationSize = Mathf.Clamp(grades.Count * 16, 80, 240);
+        int generations = Mathf.Clamp(grades.Count * 32, 240, 480);
+        float mutationRate = 1.0f;
+        int eliteCount = Mathf.Max(2, Mathf.Clamp(populationSize / 40, 24, 64));
 
         float baseOffset = CalculateOptimalDistance(bounds);
 
-        // Генерация кандидатных позиций
+        // 4. Сначала генерируем базовые кандидатные позиции
         var candidatePositions = GenerateCandidatePositions(bounds, buildingCollider, baseOffset);
 
-        // ЗАЩИТА: проверяем, что есть кандидатные позиции
+        // 5. ✅ ТЕПЕРЬ безопасно добавляем стартовые точки (RedMarker) в кандидаты
+        if (startingPoints.Count > 0)
+        {
+            foreach (var startPoint in startingPoints)
+            {
+                // Проверяем, нет ли уже такой точки в кандидатах (с допуском 2 метра)
+                if (!candidatePositions.Any(p => Vector3.Distance(p, startPoint) < 2f))
+                {
+                    candidatePositions.Add(startPoint);
+                }
+            }
+            Debug.Log($"✅ Добавлено {startingPoints.Count} стартовых точек в кандидаты");
+        }
+
+        // 6. ЗАЩИТА: проверяем, что есть кандидатные позиции
         if (candidatePositions == null || candidatePositions.Count == 0)
         {
             Debug.LogError("Не удалось сгенерировать валидные кандидатные позиции!");
             return GenerateFallbackSolution(bounds, buildingCollider, baseOffset);
         }
 
-        // ОГРАНИЧИВАЕМ количество кандидатов при большом количестве марок
+        // 7. ОГРАНИЧИВАЕМ количество кандидатов при большом количестве марок
         if (candidatePositions.Count > 150)
         {
-            candidatePositions = SelectBalancedCandidatesByGradeSides(candidatePositions, bounds, 150);
-            Debug.Log($"Ограничено количество кандидатов до {candidatePositions.Count} с балансом по сторонам здания");
+            candidatePositions = candidatePositions
+                .OrderBy(x => UnityEngine.Random.value)
+                .Take(150)
+                .ToList();
+            Debug.Log($"Ограничено количество кандидатов до {candidatePositions.Count}");
         }
 
         Debug.Log($"Запуск ГА: {grades.Count} марок, кандидатов={candidatePositions.Count}, " +
                   $"популяция={populationSize}, поколений={generations}");
 
-        // Ограничиваем максимальное время выполнения
+        // 8. Ограничиваем максимальное время выполнения
         System.Diagnostics.Stopwatch stopwatch = System.Diagnostics.Stopwatch.StartNew();
-        float maxTimeSeconds = Mathf.Min(Mathf.Max(1, grades.Count) * 1.0f + 30f, 120f); // Макс 30 секунд
+        float maxTimeSeconds = Mathf.Min(Mathf.Max(1, grades.Count) * 1.0f + 30f, 120f);
 
-        // Генерация начальной популяции
+        // 9. Генерация начальной популяции
         List<List<Station>> population;
         try
         {
@@ -286,7 +435,6 @@ public class GeodeticNetworkGenerator : MonoBehaviour
             return GenerateFallbackSolution(bounds, buildingCollider, baseOffset);
         }
 
-        // ЗАЩИТА: проверяем, что популяция создана
         if (population == null || population.Count == 0)
         {
             Debug.LogError("Не удалось создать начальную популяцию!");
@@ -298,13 +446,12 @@ public class GeodeticNetworkGenerator : MonoBehaviour
         int generationsWithoutImprovement = 0;
         int maxGenerationsWithoutImprovement = 30;
 
-        // Переменные для отслеживания прогресса
         bool foundFullCoverage = false;
         int lastLogGeneration = -10;
 
+        // 10. ОСНОВНОЙ ЦИКЛ ГЕНЕТИЧЕСКОГО АЛГОРИТМА
         for (int generation = 0; generation < generations; generation++)
         {
-            // ПРОВЕРКА ТАЙМАУТА
             if (stopwatch.Elapsed.TotalSeconds > maxTimeSeconds)
             {
                 Debug.Log($"ГА прерван по времени: {stopwatch.Elapsed.TotalSeconds:F1}с");
@@ -313,22 +460,17 @@ public class GeodeticNetworkGenerator : MonoBehaviour
 
             var fitnessScores = new List<(List<Station> solution, float fitness)>();
 
-            // ОЦЕНКА ПРИСПОСОБЛЕННОСТИ
             foreach (var solution in population)
             {
-                // ЗАЩИТА: проверяем solution на null
                 if (solution == null) continue;
 
                 float fitness = CalculateFitness(solution, bounds, buildingCollider);
                 fitnessScores.Add((solution, fitness));
 
-                // Проверяем полное покрытие
                 var coveredGrades = new HashSet<Transform>();
                 foreach (var station in solution)
                 {
-                    if (station == null) continue;
-                    if (station.visibleGrades == null) continue;
-
+                    if (station == null || station.visibleGrades == null) continue;
                     foreach (var grade in station.visibleGrades)
                     {
                         coveredGrades.Add(grade);
@@ -338,64 +480,52 @@ public class GeodeticNetworkGenerator : MonoBehaviour
                 int redundantMarks = CountMarksWithAtLeastTwoObservers(solution);
                 int acuteMarks = CountMarksWithAcuteAngles(solution);
 
-                if (coveredGrades.Count == grades.Count && redundantMarks == grades.Count && acuteMarks == 0 && HasClosedTraverse(solution, bounds))
+                if (coveredGrades.Count == grades.Count && redundantMarks == grades.Count && acuteMarks == 0)
                 {
                     foundFullCoverage = true;
 
-                    // Обновляем лучшее решение
                     if (fitness > bestFitness)
                     {
                         bestFitness = fitness;
                         bestSolution = solution.ToList();
                         generationsWithoutImprovement = 0;
 
-                        // Логируем улучшение
                         if (generation - lastLogGeneration >= 5 || generation % 10 == 0)
                         {
                             lastLogGeneration = generation;
-                            Debug.Log($"✅ Поколение {generation}: Полное покрытие + x2 наблюдения + без острых углов + замкнутый ход. Фитнес={bestFitness:F0}, " +
-                                     $"Станций={bestSolution.Count}");
+                            Debug.Log($"✅ Поколение {generation}: Полное покрытие + x2 наблюдения + без острых углов. Фитнес={bestFitness:F0}, Станций={bestSolution.Count}");
                         }
 
-                        // РАННИЙ ВЫХОД если нашли хорошее компактное решение
                         if (bestSolution.Count <= 8 && fitness > 1000000f)
                         {
                             Debug.Log($"🎯 Ранний выход: найдено оптимальное решение на поколении {generation}");
                             stopwatch.Stop();
-                            return FinalizeNetworkQuality(
-                                RefineSolutionForRedundancyAndAngles(bestSolution, candidatePositions, bounds, buildingCollider),
-                                candidatePositions,
-                                bounds);
+                            return RefineSolutionForRedundancyAndAngles(bestSolution, candidatePositions, bounds, buildingCollider);
                         }
                     }
                 }
                 else
                 {
-                    // Обновляем лучшее решение даже без полного покрытия
                     if (fitness > bestFitness)
                     {
                         bestFitness = fitness;
                         bestSolution = solution.ToList();
                         generationsWithoutImprovement = 0;
 
-                        // Логируем только каждые 10 поколений
                         if (generation % 10 == 0)
                         {
-                            Debug.Log($"🔄 Поколение {generation}: Новый лучший фитнес={bestFitness:F0}, " +
-                                     $"Покрытие={coveredGrades.Count}/{grades.Count}");
+                            Debug.Log($"🔄 Поколение {generation}: Новый лучший фитнес={bestFitness:F0}, Покрытие={coveredGrades.Count}/{grades.Count}");
                         }
                     }
                 }
             }
 
-            // ЗАЩИТА: проверяем, что есть результаты фитнеса
             if (fitnessScores.Count == 0)
             {
                 Debug.LogWarning($"Поколение {generation}: нет валидных решений в популяции");
                 break;
             }
 
-            // Проверяем условия остановки
             if (foundFullCoverage && generation > 15 && generationsWithoutImprovement > 5)
             {
                 Debug.Log($"⏹️ Остановка: найдено полное покрытие и нет улучшений {generationsWithoutImprovement} поколений");
@@ -409,7 +539,6 @@ public class GeodeticNetworkGenerator : MonoBehaviour
                 break;
             }
 
-            // Адаптивная мутация
             if (generationsWithoutImprovement > 10)
             {
                 float adaptiveMutationRate = Mathf.Min(0.4f, mutationRate * 1.3f);
@@ -421,11 +550,9 @@ public class GeodeticNetworkGenerator : MonoBehaviour
                 }
             }
 
-            // СОРТИРОВКА И ЭЛИТИЗМ
             fitnessScores.Sort((a, b) => b.fitness.CompareTo(a.fitness));
             var newPopulation = new List<List<Station>>();
 
-            // Сохраняем элиту
             for (int i = 0; i < eliteCount && i < fitnessScores.Count; i++)
             {
                 var eliteSolution = fitnessScores[i].solution;
@@ -450,18 +577,15 @@ public class GeodeticNetworkGenerator : MonoBehaviour
             {
                 attempts++;
 
-                // Используем настраиваемую вероятность кроссовера, чтобы чаще комбинировать удачные стороны здания.
                 List<Station> offspring;
-                if (UnityEngine.Random.value < crossoverRate && fitnessScores.Count >= 2)
+                if (UnityEngine.Random.value < 0.5f && fitnessScores.Count >= 2)
                 {
-                    // КРОССОВЕР двух родителей
                     var parent1 = TournamentSelection(fitnessScores, 3);
                     var parent2 = TournamentSelection(fitnessScores, 3);
                     offspring = Crossover(parent1, parent2, bounds, buildingCollider);
                 }
                 else
                 {
-                    // КЛОНИРОВАНИЕ одного родителя
                     var parent = TournamentSelection(fitnessScores, 3);
                     offspring = parent.Select(s => new Station
                     {
@@ -470,16 +594,13 @@ public class GeodeticNetworkGenerator : MonoBehaviour
                     }).ToList();
                 }
 
-                // МУТАЦИЯ потомка
                 if (offspring != null && offspring.Count > 0 && UnityEngine.Random.value < mutationRate)
                 {
-                    offspring = Mutate(offspring, 0.5f, bounds, buildingCollider, baseOffset); // 50% шанс мутации
+                    offspring = Mutate(offspring, 0.5f, bounds, buildingCollider, baseOffset);
                 }
 
-                // БАЗОВАЯ ПРОВЕРКА: потомок должен быть валидным
                 if (offspring != null && offspring.Count >= minStations)
                 {
-                    // Проверяем, что все станции видят хотя бы одну марку
                     bool allValid = true;
                     foreach (var station in offspring)
                     {
@@ -496,7 +617,7 @@ public class GeodeticNetworkGenerator : MonoBehaviour
                     }
                 }
             }
-            // Если не удалось заполнить популяцию, добавляем случайные решения
+
             while (newPopulation.Count < populationSize)
             {
                 int stationCount = UnityEngine.Random.Range(minStations, Mathf.Min(8, candidatePositions.Count));
@@ -522,13 +643,12 @@ public class GeodeticNetworkGenerator : MonoBehaviour
                 }
                 else
                 {
-                    break; // Не получается создать решение
+                    break;
                 }
             }
 
             population = newPopulation;
 
-            // ЛОГИРОВАНИЕ ПРОГРЕССА (только каждые 5-10 поколений)
             if (generation % 10 == 0 || (generation < 10 && generation % 2 == 0))
             {
                 var currentBest = fitnessScores[0].solution;
@@ -545,7 +665,6 @@ public class GeodeticNetworkGenerator : MonoBehaviour
                     }
                 }
 
-                // Анализ расстояний
                 float avgDistance = 0f;
                 int validStations = 0;
                 if (currentBest != null)
@@ -571,10 +690,9 @@ public class GeodeticNetworkGenerator : MonoBehaviour
         stopwatch.Stop();
         Debug.Log($"ГА завершен за {stopwatch.Elapsed.TotalSeconds:F1}с");
 
-        // ФИНАЛЬНАЯ ВАЛИДАЦИЯ И ВОЗВРАТ
+        // 11. ФИНАЛЬНАЯ ВАЛИДАЦИЯ И ВОЗВРАТ
         if (bestSolution != null && bestSolution.Count > 0)
         {
-            // Проверяем покрытие
             var finalCovered = new HashSet<Transform>();
             int stationsInsideBuilding = 0;
             int validStations = 0;
@@ -584,7 +702,6 @@ public class GeodeticNetworkGenerator : MonoBehaviour
                 if (station == null) continue;
                 validStations++;
 
-                // Пересчитываем видимость для актуальности
                 station.visibleGrades = GetVisibleGradesFromPos(station.position);
                 if (station.visibleGrades != null)
                 {
@@ -600,7 +717,6 @@ public class GeodeticNetworkGenerator : MonoBehaviour
                 }
             }
 
-            // Отчет о результате
             if (stationsInsideBuilding > 0)
             {
                 Debug.LogError($"❌ {stationsInsideBuilding} станций внутри здания! Используем fallback.");
@@ -620,45 +736,32 @@ public class GeodeticNetworkGenerator : MonoBehaviour
                 Debug.Log($"Покрыто марок: {finalCovered.Count}/{grades.Count} ({(float)finalCovered.Count / grades.Count * 100:F1}%)");
                 Debug.Log($"Фитнес: {bestFitness:F0}");
                 Debug.Log($"Время выполнения: {stopwatch.Elapsed.TotalSeconds:F1}с");
-                Debug.Log($"🎉 УСПЕХ: Все {grades.Count} марок покрыты! " +
-                         $"Станций={validStations}, Время={stopwatch.Elapsed.TotalSeconds:F1}с");
+                Debug.Log($"🎉 УСПЕХ: Все {grades.Count} марок покрыты! Станций={validStations}");
             }
             else
             {
-                Debug.LogWarning($"⚠️ Частичный успех: {finalCovered.Count}/{grades.Count} марок, " +
-                               $"Станций={validStations}");
+                Debug.LogWarning($"⚠️ Частичный успех: {finalCovered.Count}/{grades.Count} марок, Станций={validStations}");
 
-                // Если покрытие недостаточное, пробуем улучшить через fallback
-                if (finalCovered.Count < grades.Count * 0.8f) // Меньше 80% покрытия
+                if (finalCovered.Count < grades.Count * 0.8f)
                 {
                     Debug.Log("Попытка улучшить через fallback...");
                     var fallback = GenerateFallbackSolution(bounds, buildingCollider, baseOffset);
 
-                    // Выбираем лучшее решение
                     float bestFitnessVal = CalculateFitness(bestSolution, bounds, buildingCollider);
                     float fallbackFitness = CalculateFitness(fallback, bounds, buildingCollider);
 
                     var candidateBest = fallbackFitness > bestFitnessVal ? fallback : bestSolution;
-                    return FinalizeNetworkQuality(
-                        RefineSolutionForRedundancyAndAngles(candidateBest, candidatePositions, bounds, buildingCollider),
-                        candidatePositions,
-                        bounds);
+                    return RefineSolutionForRedundancyAndAngles(candidateBest, candidatePositions, bounds, buildingCollider);
                 }
             }
 
-            return FinalizeNetworkQuality(
-                RefineSolutionForRedundancyAndAngles(bestSolution, candidatePositions, bounds, buildingCollider),
-                candidatePositions,
-                bounds);
+            return RefineSolutionForRedundancyAndAngles(bestSolution, candidatePositions, bounds, buildingCollider);
         }
         else
         {
             Debug.LogWarning("ГА не нашел решения, используем fallback");
             var fallback = GenerateFallbackSolution(bounds, buildingCollider, baseOffset);
-            return FinalizeNetworkQuality(
-                RefineSolutionForRedundancyAndAngles(fallback, candidatePositions, bounds, buildingCollider),
-                candidatePositions,
-                bounds);
+            return RefineSolutionForRedundancyAndAngles(fallback, candidatePositions, bounds, buildingCollider);
         }
     }
 
@@ -845,7 +948,9 @@ public class GeodeticNetworkGenerator : MonoBehaviour
                 }
             }
 
-            if (valid && CountMarksWithAcuteAngles(candidate) <= baseAcute)
+            bool keepsPolygonClosed = IsClosedPolygon(candidate);
+
+            if (valid && CountMarksWithAcuteAngles(candidate) <= baseAcute && keepsPolygonClosed)
             {
                 pruned = candidate;
                 removedAny = true;
@@ -858,225 +963,199 @@ public class GeodeticNetworkGenerator : MonoBehaviour
     // ВСПОМОГАТЕЛЬНЫЙ метод для генерации начальной популяции (обновленный)
     private List<List<Station>> GenerateInitialPopulation(int populationSize, List<Vector3> candidatePositions)
     {
+        List<Station> existingStations = new List<Station>(selectedStations);
         var population = new List<List<Station>>();
-
-        if (candidatePositions == null || candidatePositions.Count == 0)
+        // ✅ ЕСЛИ ЕСТЬ СТАРТОВЫЕ ТОЧКИ, создать решения начиная с них
+        if (startingPoints.Count >= 2)
         {
-            Debug.LogError("Нет кандидатных позиций для генерации начальной популяции!");
-            return population;
-        }
+            Debug.Log($"🔵 Создание начальной популяции с {startingPoints.Count} стартовыми точками...");
 
-        if (grades == null || grades.Count == 0)
-        {
-            Debug.LogError("Нет марок для генерации сети!");
-            return population;
-        }
-
-        Debug.Log($"Генерация начальной популяции: {populationSize} особей, {candidatePositions.Count} кандидатов, {grades.Count} марок");
-
-        // ================== 1. РАЗНООБРАЗНЫЕ СТРАТЕГИИ ГЕНЕРАЦИИ ==================
-
-        // Определяем, сколько особей создавать каждой стратегией
-        int greedyCount = Mathf.Max(2, populationSize / 5);      // 20% - жадные решения
-        int randomCount = Mathf.Max(3, populationSize / 4);      // 25% - случайные решения
-        int geometricCount = Mathf.Max(2, populationSize / 6);   // ~17% - геометрические решения
-        int uniformCount = Mathf.Max(2, populationSize / 6);     // ~17% - равномерное распределение
-        int traverseCount = Mathf.Max(3, populationSize / 5);    // 20% - замкнутые ходы
-        int restCount = populationSize - greedyCount - randomCount - geometricCount - uniformCount - traverseCount; // Остальные - смешанные
-
-        // ================== 2. ГЕНЕРАЦИЯ ЖАДНЫХ РЕШЕНИЙ (максимальное покрытие) ==================
-        for (int i = 0; i < greedyCount && population.Count < populationSize; i++)
-        {
-            var greedySolution = GenerateGreedySolution(candidatePositions, i);
-            if (greedySolution != null && greedySolution.Count >= minStations)
+            // Создать решения которые обязательно включают стартовые точки
+            for (int i = 0; i < Mathf.Min(5, populationSize / 3); i++)
             {
-                population.Add(greedySolution);
-                Debug.Log($"Жадное решение {i + 1}: {greedySolution.Count} станций");
-            }
-        }
+                var solutionWithStartPoints = new List<Station>();
 
-        // ================== 3. ГЕНЕРАЦИЯ СЛУЧАЙНЫХ РЕШЕНИЙ (разнообразие) ==================
-        for (int i = 0; i < randomCount && population.Count < populationSize; i++)
-        {
-            var randomSolution = GenerateRandomSolution(candidatePositions, i);
-            if (randomSolution != null && randomSolution.Count >= minStations)
-            {
-                population.Add(randomSolution);
-                Debug.Log($"Случайное решение {i + 1}: {randomSolution.Count} станций");
-            }
-        }
-
-        // ================== 4. ГЕНЕРАЦИЯ ГЕОМЕТРИЧЕСКИХ РЕШЕНИЙ (оптимальные углы) ==================
-        for (int i = 0; i < geometricCount && population.Count < populationSize; i++)
-        {
-            var geometricSolution = GenerateGeometricSolution(candidatePositions, i);
-            if (geometricSolution != null && geometricSolution.Count >= minStations)
-            {
-                population.Add(geometricSolution);
-                Debug.Log($"Геометрическое решение {i + 1}: {geometricSolution.Count} станций");
-            }
-        }
-
-        // ================== 5. ГЕНЕРАЦИЯ РАВНОМЕРНЫХ РЕШЕНИЙ (баланс распределения) ==================
-        for (int i = 0; i < uniformCount && population.Count < populationSize; i++)
-        {
-            var uniformSolution = GenerateUniformSolution(candidatePositions, i);
-            if (uniformSolution != null && uniformSolution.Count >= minStations)
-            {
-                population.Add(uniformSolution);
-                Debug.Log($"Равномерное решение {i + 1}: {uniformSolution.Count} станций");
-            }
-        }
-
-
-        // ================== 5.1. ГЕНЕРАЦИЯ ЗАМКНУТЫХ ПОЛИГОНОМЕТРИЧЕСКИХ ХОДОВ ==================
-        for (int i = 0; i < traverseCount && population.Count < populationSize; i++)
-        {
-            var traverseSolution = GenerateClosedTraverseSolution(candidatePositions, i);
-            if (traverseSolution != null && traverseSolution.Count >= minStations)
-            {
-                population.Add(traverseSolution);
-                Debug.Log($"Замкнутый ход {i + 1}: {traverseSolution.Count} станций");
-            }
-        }
-
-        // ================== 6. ДОПОЛНЕНИЕ СМЕШАННЫМИ РЕШЕНИЯМИ ==================
-        while (population.Count < populationSize)
-        {
-            int strategy = UnityEngine.Random.Range(0, 5);
-            List<Station> mixedSolution = null;
-
-            switch (strategy)
-            {
-                case 0:
-                    mixedSolution = GenerateGreedySolution(candidatePositions, population.Count);
-                    break;
-                case 1:
-                    mixedSolution = GenerateRandomSolution(candidatePositions, population.Count);
-                    break;
-                case 2:
-                    mixedSolution = GenerateGeometricSolution(candidatePositions, population.Count);
-                    break;
-                case 3:
-                    mixedSolution = GenerateUniformSolution(candidatePositions, population.Count);
-                    break;
-                case 4:
-                    mixedSolution = GenerateClosedTraverseSolution(candidatePositions, population.Count);
-                    break;
-            }
-
-            if (mixedSolution != null && mixedSolution.Count >= minStations)
-            {
-                population.Add(mixedSolution);
-            }
-            else
-            {
-                // Последняя попытка: создать минимальное решение
-                var minimalSolution = CreateMinimalSolution(candidatePositions);
-                if (minimalSolution != null && minimalSolution.Count >= minStations)
+                // Добавить все стартовые точки
+                foreach (var startPoint in startingPoints)
                 {
-                    population.Add(minimalSolution);
-                    Debug.Log($"Минимальное решение: {minimalSolution.Count} станций");
+                    var visible = GetVisibleGradesFromPos(startPoint);
+                    if (visible.Count > 0)
+                    {
+                        solutionWithStartPoints.Add(new Station
+                        {
+                            position = startPoint,
+                            visibleGrades = new HashSet<Transform>(visible)
+                        });
+                    }
+                }
+
+                // Добавить дополнительные станции для покрытия
+                var uncoveredGrades = new HashSet<Transform>(grades);
+                foreach (var st in solutionWithStartPoints)
+                {
+                    foreach (var g in st.visibleGrades)
+                        uncoveredGrades.Remove(g);
+                }
+
+                // Жадное добавление станций для покрытия
+                while (uncoveredGrades.Count > 0 && solutionWithStartPoints.Count < 8)
+                {
+                    Vector3? bestPos = null;
+                    int bestCount = 0;
+                    HashSet<Transform> bestVisible = null;
+
+                    foreach (var pos in candidatePositions)
+                    {
+                        if (solutionWithStartPoints.Any(s => Vector3.Distance(s.position, pos) < 5f))
+                            continue;
+
+                        var visible = GetVisibleGradesFromPos(pos);
+                        int count = visible.Count(g => uncoveredGrades.Contains(g));
+
+                        if (count > bestCount)
+                        {
+                            bestCount = count;
+                            bestPos = pos;
+                            bestVisible = visible;
+                        }
+                    }
+
+                    if (bestPos.HasValue && bestCount > 0)
+                    {
+                        solutionWithStartPoints.Add(new Station
+                        {
+                            position = bestPos.Value,
+                            visibleGrades = new HashSet<Transform>(bestVisible)
+                        });
+
+                        foreach (var g in bestVisible)
+                            uncoveredGrades.Remove(g);
+                    }
+                    else
+                        break;
+                }
+
+                if (solutionWithStartPoints.Count >= 3)
+                {
+                    population.Add(solutionWithStartPoints);
+                    Debug.Log($"✅ Создано решение со стартовыми точками: {solutionWithStartPoints.Count} станций");
+                }
+            }
+        }
+        Debug.Log($"Генерация начальной популяции: {populationSize} особей, {candidatePositions.Count} кандидатов");
+
+        // ===== 1. ЗАМКНУТЫЕ ПОЛИГОНЫ (приоритет!) =====
+        Vector3 center = GetObjectBounds(targetBuilding).center;
+
+        // Сортируем кандидатов по углу вокруг здания
+        var sortedByAngle = candidatePositions
+            .Select(pos => new {
+                pos,
+                angle = (Mathf.Atan2(pos.z - center.z, pos.x - center.x) * Mathf.Rad2Deg + 360f) % 360f
+            })
+            .OrderBy(x => x.angle)
+            .ToList();
+
+        // Создаём несколько замкнутых полигонов разного размера
+        for (int polygonSize = Mathf.Max(4, minStations); polygonSize <= Mathf.Min(10, sortedByAngle.Count); polygonSize++)
+        {
+            var polygonPositions = new List<Vector3>();
+            // Равномерно выбираем точки по кругу
+            for (int i = 0; i < polygonSize; i++)
+            {
+                int idx = (i * sortedByAngle.Count) / polygonSize;
+                polygonPositions.Add(sortedByAngle[idx].pos);
+            }
+
+            // Создаём решение из полигона
+            var polygonSolution = new List<Station>();
+            foreach (var pos in polygonPositions)
+            {
+                var visible = GetVisibleGradesFromPos(pos);
+                if (visible.Count > 0)
+                {
+                    polygonSolution.Add(new Station
+                    {
+                        position = pos,
+                        visibleGrades = new HashSet<Transform>(visible)
+                    });
                 }
             }
 
-            // Защита от бесконечного цикла
-            if (population.Count >= populationSize * 2) break;
+            // Добавляем в популяцию если это замкнутый полигон
+            if (polygonSolution.Count >= 3 && IsClosedPolygon(polygonSolution))
+            {
+                population.Add(polygonSolution);
+                Debug.Log($"[INIT] Добавлен ЗАМКНУТЫЙ полигон из {polygonSolution.Count} станций");
+            }
         }
 
-        // ================== 7. УДАЛЕНИЕ ДУБЛИКАТОВ ==================
-        population = RemoveDuplicateSolutions(population);
-
-        // ================== 8. ОБЕСПЕЧЕНИЕ МИНИМАЛЬНОГО РАЗМЕРА ПОПУЛЯЦИИ ==================
-        while (population.Count < Mathf.Min(populationSize, 5))
+        // ===== 2. ВАРИАЦИИ ЗАМКНУТЫХ ПОЛИГОНОВ (сдвиг на 1-3 позиции) =====
+        for (int shift = 1; shift <= 3; shift++)
         {
-            Debug.LogWarning($"Популяция слишком мала ({population.Count}), добавляем случайные решения");
+            int polygonSize = Mathf.Min(6, sortedByAngle.Count);
+            var polygonPositions = new List<Vector3>();
+            for (int i = 0; i < polygonSize; i++)
+            {
+                int idx = ((i * sortedByAngle.Count) / polygonSize + shift) % sortedByAngle.Count;
+                polygonPositions.Add(sortedByAngle[idx].pos);
+            }
+
+            var polygonSolution = new List<Station>();
+            foreach (var pos in polygonPositions)
+            {
+                var visible = GetVisibleGradesFromPos(pos);
+                if (visible.Count > 0)
+                {
+                    polygonSolution.Add(new Station
+                    {
+                        position = pos,
+                        visibleGrades = new HashSet<Transform>(visible)
+                    });
+                }
+            }
+
+            if (polygonSolution.Count >= 3)
+                population.Add(polygonSolution);
+        }
+
+        // ===== 3. ЖАДНЫЕ РЕШЕНИЯ =====
+        int greedyCount = Mathf.Max(2, populationSize / 5);
+        for (int i = 0; i < greedyCount && population.Count < populationSize; i++)
+        {
+            var greedySolution = GenerateGreedySolution(candidatePositions, i);
+            if (greedySolution != null && greedySolution.Count >= 3)
+            {
+                population.Add(greedySolution);
+            }
+        }
+
+        // ===== 4. СЛУЧАЙНЫЕ РЕШЕНИЯ =====
+        int randomCount = Mathf.Max(2, populationSize / 8);
+        for (int i = 0; i < randomCount && population.Count < populationSize; i++)
+        {
+            var randomSolution = GenerateRandomSolution(candidatePositions, i);
+            if (randomSolution != null && randomSolution.Count >= 3)
+            {
+                population.Add(randomSolution);
+            }
+        }
+
+        // ===== 5. ДОЗАПОЛНЕНИЕ =====
+        while (population.Count < populationSize)
+        {
             var fallback = GenerateGreedySolution(candidatePositions, population.Count);
-            if (fallback != null)
+            if (fallback != null && fallback.Count >= 3)
                 population.Add(fallback);
             else
                 break;
         }
 
-        Debug.Log($"✅ Начальная популяция сгенерирована: {population.Count} особей " +
-                 $"(жадных: {greedyCount}, случайных: {randomCount}, геометрических: {geometricCount})");
-
+        Debug.Log($"✅ Начальная популяция: {population.Count} особей (включая замкнутые полигоны)");
         return population;
     }
 
     // ================== ВСПОМОГАТЕЛЬНЫЕ МЕТОДЫ ==================
-
-
-    private List<Station> GenerateClosedTraverseSolution(List<Vector3> candidatePositions, int seed)
-    {
-        UnityEngine.Random.InitState(seed + System.DateTime.Now.Millisecond * 5);
-        if (candidatePositions == null || candidatePositions.Count == 0 || targetBuilding == null)
-            return null;
-
-        Bounds bounds = GetObjectBounds(targetBuilding);
-        Vector3 center = bounds.center;
-        int stationCount = UnityEngine.Random.Range(minStations, Mathf.Min(9, candidatePositions.Count) + 1);
-        float sectorStep = 360f / stationCount;
-        float startAngle = UnityEngine.Random.Range(0f, sectorStep);
-
-        var solution = new List<Station>();
-        for (int i = 0; i < stationCount; i++)
-        {
-            float sectorCenter = startAngle + i * sectorStep;
-            var sectorCandidates = candidatePositions
-                .Select(pos => new
-                {
-                    Position = pos,
-                    Visible = GetVisibleGradesFromPos(pos),
-                    Delta = Mathf.Abs(Mathf.DeltaAngle(sectorCenter, Mathf.Atan2(pos.z - center.z, pos.x - center.x) * Mathf.Rad2Deg))
-                })
-                .Where(x => x.Visible.Count > 0 && x.Delta <= sectorStep * 0.65f)
-                .OrderByDescending(x => x.Visible.Count * 1000f - x.Delta)
-                .ToList();
-
-            foreach (var candidate in sectorCandidates)
-            {
-                if (solution.Any(s => Vector3.Distance(s.position, candidate.Position) < 8f))
-                    continue;
-
-                solution.Add(new Station { position = candidate.Position, visibleGrades = candidate.Visible });
-                break;
-            }
-        }
-
-        if (solution.Count < minStations)
-            return null;
-
-        solution = OrderStationsAsClosedTraverse(solution, bounds);
-
-        // Если один из ходовых ходов невидим, пытаемся локально заменить проблемную вершину.
-        for (int pass = 0; pass < 2 && !HasClosedTraverse(solution, bounds); pass++)
-        {
-            for (int i = 0; i < solution.Count; i++)
-            {
-                int prev = (i - 1 + solution.Count) % solution.Count;
-                int next = (i + 1) % solution.Count;
-                if (HasLineOfSight(solution[prev].position + Vector3.up * 1.7f, solution[i].position + Vector3.up * 1.7f) &&
-                    HasLineOfSight(solution[i].position + Vector3.up * 1.7f, solution[next].position + Vector3.up * 1.7f))
-                    continue;
-
-                float currentAngle = Mathf.Atan2(solution[i].position.z - center.z, solution[i].position.x - center.x) * Mathf.Rad2Deg;
-                var replacement = candidatePositions
-                    .Select(pos => new { Position = pos, Visible = GetVisibleGradesFromPos(pos) })
-                    .Where(x => x.Visible.Count > 0 && !solution.Any(s => Vector3.Distance(s.position, x.Position) < 8f))
-                    .Where(x => Mathf.Abs(Mathf.DeltaAngle(currentAngle, Mathf.Atan2(x.Position.z - center.z, x.Position.x - center.x) * Mathf.Rad2Deg)) < sectorStep)
-                    .Where(x => HasLineOfSight(solution[prev].position + Vector3.up * 1.7f, x.Position + Vector3.up * 1.7f) &&
-                                HasLineOfSight(x.Position + Vector3.up * 1.7f, solution[next].position + Vector3.up * 1.7f))
-                    .OrderByDescending(x => x.Visible.Count)
-                    .FirstOrDefault();
-
-                if (replacement != null)
-                    solution[i] = new Station { position = replacement.Position, visibleGrades = replacement.Visible };
-            }
-        }
-
-        return solution;
-    }
 
     private List<Station> GenerateGreedySolution(List<Vector3> candidatePositions, int seed)
     {
@@ -1534,270 +1613,6 @@ public class GeodeticNetworkGenerator : MonoBehaviour
         return (minDistance + maxDistance) * 0.5f;
     }
 
-
-    private List<Station> OrderStationsAsClosedTraverse(List<Station> stations, Bounds bounds)
-    {
-        if (stations == null)
-            return new List<Station>();
-
-        Vector3 center = bounds.center;
-        return stations
-            .Where(s => s != null)
-            .OrderBy(s => Mathf.Atan2(s.position.z - center.z, s.position.x - center.x))
-            .Select(s => new Station
-            {
-                position = s.position,
-                networkObj = s.networkObj,
-                ms60 = s.ms60,
-                visibleGrades = s.visibleGrades != null
-                    ? new HashSet<Transform>(s.visibleGrades)
-                    : GetVisibleGradesFromPos(s.position)
-            })
-            .ToList();
-    }
-
-    private int CountClosedTraverseLinks(List<Station> stations, Bounds bounds)
-    {
-        if (stations == null || stations.Count < 3)
-            return 0;
-
-        var ordered = OrderStationsAsClosedTraverse(stations, bounds);
-        int links = 0;
-        for (int i = 0; i < ordered.Count; i++)
-        {
-            Vector3 from = ordered[i].position + Vector3.up * 1.7f;
-            Vector3 to = ordered[(i + 1) % ordered.Count].position + Vector3.up * 1.7f;
-            if (HasLineOfSight(from, to))
-                links++;
-        }
-
-        return links;
-    }
-
-    private bool HasClosedTraverse(List<Station> stations, Bounds bounds)
-    {
-        return stations != null && stations.Count >= minStations && CountClosedTraverseLinks(stations, bounds) == stations.Count;
-    }
-
-    private List<Station> EnsureClosedTraverseConnectivity(List<Station> stations, List<Vector3> candidatePositions, Bounds bounds)
-    {
-        var traverse = OrderStationsAsClosedTraverse(stations, bounds);
-        if (traverse.Count < minStations || candidatePositions == null || candidatePositions.Count == 0)
-            return traverse;
-
-        const int maxRepairPasses = 4;
-        for (int pass = 0; pass < maxRepairPasses; pass++)
-        {
-            bool insertedAny = false;
-            traverse = OrderStationsAsClosedTraverse(traverse, bounds);
-
-            for (int i = 0; i < traverse.Count; i++)
-            {
-                int nextIndex = (i + 1) % traverse.Count;
-                Vector3 from = traverse[i].position + Vector3.up * 1.7f;
-                Vector3 to = traverse[nextIndex].position + Vector3.up * 1.7f;
-                if (HasLineOfSight(from, to))
-                    continue;
-
-                var bridge = FindTraverseBridgeStations(
-                    traverse[i].position,
-                    traverse[nextIndex].position,
-                    traverse,
-                    candidatePositions,
-                    bounds);
-
-                if (bridge.Count == 0)
-                {
-                    Debug.LogWarning($"Не удалось восстановить прямую видимость хода между станциями {i + 1} и {nextIndex + 1}");
-                    continue;
-                }
-
-                traverse.InsertRange(i + 1, bridge);
-                insertedAny = true;
-                Debug.Log($"Добавлено {bridge.Count} промежуточных станций для замыкания хода между {i + 1} и {nextIndex + 1}");
-                i += bridge.Count;
-            }
-
-            if (!insertedAny || HasClosedTraverse(traverse, bounds))
-                break;
-        }
-
-        return OrderStationsAsClosedTraverse(traverse, bounds);
-    }
-
-    private List<Station> FindTraverseBridgeStations(
-        Vector3 start,
-        Vector3 end,
-        List<Station> currentTraverse,
-        List<Vector3> candidatePositions,
-        Bounds bounds)
-    {
-        const int maxBridgeCandidates = 90;
-        const float minSpacing = 5f;
-
-        var center = bounds.center;
-        var startFlat = new Vector2(start.x, start.z);
-        var endFlat = new Vector2(end.x, end.z);
-
-        var repairPool = new List<Vector3>(candidatePositions);
-        repairPool.AddRange(GenerateBridgeCandidatePositions(start, end, bounds));
-
-        var bridgeCandidates = repairPool
-            .Where(pos => !IsInsideAnyBuilding(pos))
-            .Where(pos => currentTraverse.All(st => Vector3.Distance(st.position, pos) >= minSpacing))
-            .Select(pos => new
-            {
-                Position = pos,
-                Visible = GetVisibleGradesFromPos(pos),
-                SegmentDistance = DistancePointToSegment(new Vector2(pos.x, pos.z), startFlat, endFlat),
-                CenterDistance = Mathf.Abs(
-                    Vector3.Distance(new Vector3(pos.x, 0f, pos.z), new Vector3(center.x, 0f, center.z)) -
-                    (Vector3.Distance(new Vector3(start.x, 0f, start.z), new Vector3(center.x, 0f, center.z)) +
-                     Vector3.Distance(new Vector3(end.x, 0f, end.z), new Vector3(center.x, 0f, center.z))) * 0.5f)
-            })
-            .Where(x => x.Visible.Count > 0)
-            .OrderBy(x => x.SegmentDistance + x.CenterDistance * 0.25f)
-            .Take(maxBridgeCandidates)
-            .ToList();
-
-        var nodes = new List<Vector3> { start };
-        nodes.AddRange(bridgeCandidates.Select(x => x.Position));
-        nodes.Add(end);
-
-        int endNode = nodes.Count - 1;
-        var previous = Enumerable.Repeat(-1, nodes.Count).ToArray();
-        var queue = new Queue<int>();
-        queue.Enqueue(0);
-        previous[0] = 0;
-
-        while (queue.Count > 0 && previous[endNode] < 0)
-        {
-            int node = queue.Dequeue();
-            for (int other = 1; other < nodes.Count; other++)
-            {
-                if (previous[other] >= 0)
-                    continue;
-
-                if (!HasLineOfSight(nodes[node] + Vector3.up * 1.7f, nodes[other] + Vector3.up * 1.7f))
-                    continue;
-
-                previous[other] = node;
-                queue.Enqueue(other);
-                if (other == endNode)
-                    break;
-            }
-        }
-
-        if (previous[endNode] < 0)
-            return new List<Station>();
-
-        var path = new List<int>();
-        for (int at = endNode; at != 0; at = previous[at])
-            path.Add(at);
-        path.Reverse();
-
-        return path
-            .Where(idx => idx != endNode)
-            .Select(idx => new Station
-            {
-                position = nodes[idx],
-                visibleGrades = GetVisibleGradesFromPos(nodes[idx])
-            })
-            .ToList();
-    }
-
-    private List<Vector3> GenerateBridgeCandidatePositions(Vector3 start, Vector3 end, Bounds bounds)
-    {
-        var generated = new List<Vector3>();
-        Vector3 segment = end - start;
-        Vector3 horizontal = new Vector3(segment.x, 0f, segment.z);
-        if (horizontal.sqrMagnitude < 0.001f)
-            return generated;
-
-        Vector3 direction = horizontal.normalized;
-        Vector3 perpendicular = new Vector3(-direction.z, 0f, direction.x);
-        float length = horizontal.magnitude;
-        float step = Mathf.Clamp(length / 4f, 8f, 20f);
-        int steps = Mathf.Clamp(Mathf.CeilToInt(length / step), 2, 8);
-        float[] sideOffsets = { 0f, 6f, -6f, 12f, -12f };
-        float rayStartOffset = Mathf.Max(bounds.size.y + 20f, 40f);
-
-        for (int i = 1; i < steps; i++)
-        {
-            float t = i / (float)steps;
-            Vector3 basePoint = Vector3.Lerp(start, end, t);
-            foreach (float sideOffset in sideOffsets)
-            {
-                Vector3 probe = basePoint + perpendicular * sideOffset;
-                Vector3 rayStart = probe + Vector3.up * rayStartOffset;
-                if (Physics.Raycast(rayStart, Vector3.down, out RaycastHit hit, rayStartOffset + 80f, groundLayer))
-                {
-                    Vector3 grounded = hit.point;
-                    if (!IsInsideAnyBuilding(grounded) && !generated.Any(p => Vector3.Distance(p, grounded) < 3f))
-                        generated.Add(grounded);
-                }
-            }
-        }
-
-        return generated;
-    }
-
-    private float DistancePointToSegment(Vector2 point, Vector2 a, Vector2 b)
-    {
-        Vector2 ab = b - a;
-        float denominator = Vector2.Dot(ab, ab);
-        if (denominator <= 0.0001f)
-            return Vector2.Distance(point, a);
-
-        float t = Mathf.Clamp01(Vector2.Dot(point - a, ab) / denominator);
-        return Vector2.Distance(point, a + ab * t);
-    }
-
-    private float CalculateClosedTraverseShapeScore(List<Station> stations, Bounds bounds)
-    {
-        if (stations == null || stations.Count < 3)
-            return 0f;
-
-        var ordered = OrderStationsAsClosedTraverse(stations, bounds);
-        Vector3 center = bounds.center;
-        float targetRadius = 0f;
-        foreach (var station in ordered)
-            targetRadius += Vector3.Distance(new Vector3(station.position.x, 0f, station.position.z), new Vector3(center.x, 0f, center.z));
-        targetRadius /= ordered.Count;
-
-        float radiusPenalty = 0f;
-        float minSide = float.MaxValue;
-        float maxSide = 0f;
-        float turnScore = 0f;
-
-        for (int i = 0; i < ordered.Count; i++)
-        {
-            Vector3 prev = ordered[(i - 1 + ordered.Count) % ordered.Count].position;
-            Vector3 cur = ordered[i].position;
-            Vector3 next = ordered[(i + 1) % ordered.Count].position;
-
-            float radius = Vector3.Distance(new Vector3(cur.x, 0f, cur.z), new Vector3(center.x, 0f, center.z));
-            if (targetRadius > 0.001f)
-                radiusPenalty += Mathf.Abs(radius - targetRadius) / targetRadius;
-
-            float side = Vector3.Distance(cur, next);
-            minSide = Mathf.Min(minSide, side);
-            maxSide = Mathf.Max(maxSide, side);
-
-            Vector3 a = (prev - cur).normalized;
-            Vector3 b = (next - cur).normalized;
-            float angle = Vector3.Angle(a, b);
-            if (angle >= 60f && angle <= 160f)
-                turnScore += 1f;
-        }
-
-        float radiusScore = Mathf.Clamp01(1f - radiusPenalty / ordered.Count);
-        float sideScore = maxSide > 0.001f ? Mathf.Clamp01(minSide / maxSide) : 0f;
-        float angleScore = turnScore / ordered.Count;
-
-        return (radiusScore * 0.4f + sideScore * 0.3f + angleScore * 0.3f) * 100000f;
-    }
-
     private int CountMarksWithAtLeastTwoObservers(List<Station> solution)
     {
         if (solution == null || grades == null || grades.Count == 0)
@@ -1853,307 +1668,6 @@ public class GeodeticNetworkGenerator : MonoBehaviour
         }
 
         return acuteMarks;
-    }
-
-    private List<Vector3> SelectBalancedCandidatesByGradeSides(List<Vector3> candidates, Bounds bounds, int maxCount)
-    {
-        if (candidates == null || candidates.Count <= maxCount || !GradesExistOnBothSides(bounds))
-            return candidates;
-
-        Vector3 axis = GetDominantGradeAxis(bounds);
-        var negative = candidates
-            .Where(pos => GetSignedSide(pos, bounds.center, axis) < 0f)
-            .OrderBy(_ => UnityEngine.Random.value)
-            .ToList();
-        var positive = candidates
-            .Where(pos => GetSignedSide(pos, bounds.center, axis) >= 0f)
-            .OrderBy(_ => UnityEngine.Random.value)
-            .ToList();
-
-        int half = maxCount / 2;
-        var selected = new List<Vector3>();
-        selected.AddRange(negative.Take(half));
-        selected.AddRange(positive.Take(half));
-
-        if (selected.Count < maxCount)
-        {
-            selected.AddRange(candidates
-                .Where(pos => !selected.Any(existing => Vector3.Distance(existing, pos) < 0.01f))
-                .OrderBy(_ => UnityEngine.Random.value)
-                .Take(maxCount - selected.Count));
-        }
-
-        return selected;
-    }
-
-    private List<Station> FinalizeNetworkQuality(List<Station> stations, List<Vector3> candidatePositions, Bounds bounds)
-    {
-        var finalized = EnsureClosedTraverseConnectivity(stations, candidatePositions, bounds);
-        finalized = EnsureStationsOnBothGradeSides(finalized, candidatePositions, bounds);
-        finalized = EnsureClosedTraverseConnectivity(finalized, candidatePositions, bounds);
-        finalized = EnsureExcellentConditioning(finalized, candidatePositions, bounds);
-        return EnsureClosedTraverseConnectivity(finalized, candidatePositions, bounds);
-    }
-
-    private List<Station> EnsureStationsOnBothGradeSides(List<Station> stations, List<Vector3> candidatePositions, Bounds bounds)
-    {
-        var result = OrderStationsAsClosedTraverse(stations, bounds);
-        if (candidatePositions == null || candidatePositions.Count == 0 || !GradesExistOnBothSides(bounds))
-            return result;
-
-        Vector3 axis = GetDominantGradeAxis(bounds);
-        bool hasNegativeStation = result.Any(st => GetSignedSide(st.position, bounds.center, axis) < 0f);
-        bool hasPositiveStation = result.Any(st => GetSignedSide(st.position, bounds.center, axis) >= 0f);
-
-        if (hasNegativeStation && hasPositiveStation)
-            return result;
-
-        bool needPositive = !hasPositiveStation;
-        Vector3? bestPos = null;
-        HashSet<Transform> bestVisible = null;
-        float bestScore = float.MinValue;
-
-        foreach (var candidate in candidatePositions)
-        {
-            float side = GetSignedSide(candidate, bounds.center, axis);
-            if ((needPositive && side < 0f) || (!needPositive && side >= 0f))
-                continue;
-
-            if (IsInsideAnyBuilding(candidate) || result.Any(st => Vector3.Distance(st.position, candidate) < 6f))
-                continue;
-
-            var visible = GetVisibleGradesFromPos(candidate);
-            if (visible == null || visible.Count == 0)
-                continue;
-
-            int sameSideGrades = visible.Count(g => IsGradeOnRequestedSide(g, bounds, axis, needPositive));
-            if (sameSideGrades == 0)
-                continue;
-
-            float wallSeparation = Mathf.Abs(side);
-            float score = sameSideGrades * 1000f + visible.Count * 100f + wallSeparation;
-            if (score > bestScore)
-            {
-                bestScore = score;
-                bestPos = candidate;
-                bestVisible = visible;
-            }
-        }
-
-        if (bestPos.HasValue && bestVisible != null)
-        {
-            result.Add(new Station { position = bestPos.Value, visibleGrades = bestVisible });
-            Debug.Log($"Добавлена станция на {(needPositive ? "положительной" : "отрицательной")} стороне здания для двухстороннего покрытия марок");
-        }
-        else
-        {
-            Debug.LogWarning($"Не удалось подобрать станцию на {(needPositive ? "положительной" : "отрицательной")} стороне здания");
-        }
-
-        return OrderStationsAsClosedTraverse(result, bounds);
-    }
-
-    private bool GradesExistOnBothSides(Bounds bounds)
-    {
-        if (grades == null || grades.Count < 2)
-            return false;
-
-        Vector3 axis = GetDominantGradeAxis(bounds);
-        bool hasNegative = false;
-        bool hasPositive = false;
-        foreach (var grade in grades)
-        {
-            if (grade == null) continue;
-            if (GetSignedSide(grade.position, bounds.center, axis) < 0f) hasNegative = true;
-            else hasPositive = true;
-        }
-
-        return hasNegative && hasPositive;
-    }
-
-    private Vector3 GetDominantGradeAxis(Bounds bounds)
-    {
-        if (grades == null || grades.Count == 0)
-            return bounds.size.x >= bounds.size.z ? Vector3.right : Vector3.forward;
-
-        float minX = float.MaxValue, maxX = float.MinValue;
-        float minZ = float.MaxValue, maxZ = float.MinValue;
-        foreach (var grade in grades)
-        {
-            if (grade == null) continue;
-            minX = Mathf.Min(minX, grade.position.x);
-            maxX = Mathf.Max(maxX, grade.position.x);
-            minZ = Mathf.Min(minZ, grade.position.z);
-            maxZ = Mathf.Max(maxZ, grade.position.z);
-        }
-
-        return (maxX - minX) >= (maxZ - minZ) ? Vector3.right : Vector3.forward;
-    }
-
-    private float GetSignedSide(Vector3 position, Vector3 center, Vector3 axis)
-    {
-        return Vector3.Dot(position - center, axis.normalized);
-    }
-
-    private bool IsGradeOnRequestedSide(Transform grade, Bounds bounds, Vector3 axis, bool positiveSide)
-    {
-        if (grade == null)
-            return false;
-
-        float side = GetSignedSide(grade.position, bounds.center, axis);
-        return positiveSide ? side >= 0f : side < 0f;
-    }
-
-    private float CalculateTwoSidedStationScore(List<Station> solution, Bounds bounds)
-    {
-        if (solution == null || solution.Count == 0 || !GradesExistOnBothSides(bounds))
-            return 0f;
-
-        Vector3 axis = GetDominantGradeAxis(bounds);
-        int negativeStations = solution.Count(st => st != null && GetSignedSide(st.position, bounds.center, axis) < 0f);
-        int positiveStations = solution.Count(st => st != null && GetSignedSide(st.position, bounds.center, axis) >= 0f);
-
-        if (negativeStations == 0 || positiveStations == 0)
-            return -250000f;
-
-        int minSide = Mathf.Min(negativeStations, positiveStations);
-        int maxSide = Mathf.Max(negativeStations, positiveStations);
-        float balance = maxSide > 0 ? minSide / (float)maxSide : 0f;
-        return 120000f + balance * 80000f;
-    }
-
-    private const double ExcellentConditionThreshold = 1000.0;
-
-    private List<Station> EnsureExcellentConditioning(List<Station> stations, List<Vector3> candidatePositions, Bounds bounds)
-    {
-        var improved = OrderStationsAsClosedTraverse(stations, bounds);
-        if (candidatePositions == null || candidatePositions.Count == 0)
-            return improved;
-
-        double currentCond = CalculatePlanConditionNumberForSolution(improved);
-        if (currentCond <= ExcellentConditionThreshold)
-        {
-            Debug.Log($"Число обусловленности сети отличное: {currentCond:N0}");
-            return improved;
-        }
-
-        const int maxConditionStations = 4;
-        const float minSpacing = 6f;
-        for (int step = 0; step < maxConditionStations && currentCond > ExcellentConditionThreshold; step++)
-        {
-            Vector3? bestPos = null;
-            HashSet<Transform> bestVisible = null;
-            double bestCond = currentCond;
-
-            foreach (var candidate in candidatePositions)
-            {
-                if (IsInsideAnyBuilding(candidate))
-                    continue;
-
-                if (improved.Any(st => Vector3.Distance(st.position, candidate) < minSpacing))
-                    continue;
-
-                var visible = GetVisibleGradesFromPos(candidate);
-                if (visible == null || visible.Count < 2)
-                    continue;
-
-                var trial = improved.Select(st => new Station
-                {
-                    position = st.position,
-                    visibleGrades = st.visibleGrades != null ? new HashSet<Transform>(st.visibleGrades) : GetVisibleGradesFromPos(st.position)
-                }).ToList();
-                trial.Add(new Station { position = candidate, visibleGrades = visible });
-
-                double trialCond = CalculatePlanConditionNumberForSolution(trial);
-                if (trialCond < bestCond)
-                {
-                    bestCond = trialCond;
-                    bestPos = candidate;
-                    bestVisible = visible;
-                }
-            }
-
-            if (bestPos == null || bestVisible == null)
-                break;
-
-            improved.Add(new Station { position = bestPos.Value, visibleGrades = bestVisible });
-            improved = EnsureClosedTraverseConnectivity(improved, candidatePositions, bounds);
-            currentCond = CalculatePlanConditionNumberForSolution(improved);
-            Debug.Log($"Добавлена станция для улучшения обусловленности: cond={currentCond:N0}");
-        }
-
-        if (currentCond > ExcellentConditionThreshold)
-            Debug.LogWarning($"Не удалось довести число обусловленности до отличного: cond={currentCond:N0}, целевое < {ExcellentConditionThreshold:N0}");
-
-        return OrderStationsAsClosedTraverse(improved, bounds);
-    }
-
-    private double CalculatePlanConditionNumberForSolution(List<Station> solution)
-    {
-        if (solution == null || grades == null || grades.Count == 0)
-            return double.PositiveInfinity;
-
-        int n = grades.Count * 2;
-        double[,] normal = new double[n, n];
-        double sigmaDist = Math.Max(1e-6, DistanceStdevMm / 1000.0);
-        double wDist = 1.0 / (sigmaDist * sigmaDist);
-        double sigmaAngRad = Math.Max(1e-12, (DirectionStdevCc / 100.0) * (Math.PI / (180.0 * 3600.0)));
-        double wAng = 1.0 / (sigmaAngRad * sigmaAngRad);
-
-        for (int si = 0; si < solution.Count; si++)
-        {
-            var station = solution[si];
-            if (station == null)
-                continue;
-
-            if (station.visibleGrades == null || station.visibleGrades.Count == 0)
-                station.visibleGrades = GetVisibleGradesFromPos(station.position);
-
-            foreach (var grade in station.visibleGrades)
-            {
-                int gi = grades.IndexOf(grade);
-                if (gi < 0)
-                    continue;
-
-                Vector3 d = grade.position - station.position;
-                double dx = d.x;
-                double dz = d.z;
-                double r = Math.Sqrt(dx * dx + dz * dz);
-                if (r < 1e-6)
-                    continue;
-
-                int idx = gi * 2;
-
-                double[] distanceRow = new double[n];
-                distanceRow[idx] = dx / r;
-                distanceRow[idx + 1] = dz / r;
-                AccumulateRowToN(normal, distanceRow, wDist);
-
-                double r2 = r * r;
-                double[] directionRow = new double[n];
-                directionRow[idx] = dz / r2;
-                directionRow[idx + 1] = -dx / r2;
-                AccumulateRowToN(normal, directionRow, wAng);
-            }
-        }
-
-        const double regularization = 1e-9;
-        for (int i = 0; i < n; i++)
-            normal[i, i] += regularization;
-
-        if (!JacobiEigenDecomposition(normal, out double[] eigenValues, out _))
-            return double.PositiveInfinity;
-
-        double maxEig = eigenValues.Max();
-        double minEig = eigenValues
-            .Where(v => v > regularization * 10.0)
-            .DefaultIfEmpty(0.0)
-            .Min();
-
-        if (minEig <= 0.0 || maxEig <= 0.0)
-            return double.PositiveInfinity;
-
-        return maxEig / minEig;
     }
 
     // Расчет приспособленности решения
@@ -2333,7 +1847,6 @@ public class GeodeticNetworkGenerator : MonoBehaviour
             Vector3 center = bounds.center;
             int quadrantsOccupied = 0;
             bool[] quadrantOccupied = new bool[4];
-
             foreach (var station in solution)
             {
                 Vector3 dir = station.position - center;
@@ -2342,49 +1855,102 @@ public class GeodeticNetworkGenerator : MonoBehaviour
                 {
                     quadrantOccupied[quad] = true;
                     quadrantsOccupied++;
-                    fitness += 2000f;
                 }
             }
 
+            // КРИТИЧНО: все 4 квадранта для замкнутого полигона!
             if (quadrantsOccupied == 4)
-                fitness += 30000f;
-            else if (quadrantsOccupied >= 3)
-                fitness += 15000f;
+            {
+                fitness += 200000f;  // Огромный бонус
+            }
+            else if (quadrantsOccupied == 3)
+            {
+                fitness += 50000f;
+            }
+            else if (quadrantsOccupied == 2)
+            {
+                fitness -= 150000f;  // Штраф
+            }
             else if (quadrantsOccupied == 1)
-                fitness -= 50000f;
+            {
+                fitness -= 500000f;  // Очень большой штраф
+            }
         }
-
-        // ================== 8.1. СТАНЦИИ ПО ОБЕИМ СТОРОНАМ ЗДАНИЯ ==================
-        // Если марки расположены на двух противоположных сторонах фасада, сеть не должна
-        // оставаться только на одной стороне: это ухудшает геометрию и видимость.
-        fitness += CalculateTwoSidedStationScore(solution, bounds);
 
         // ================== 9. СВЯЗНОСТЬ И УНИКАЛЬНОСТЬ ==================
         int visiblePairs = 0;
+        int[] stationDegree = new int[solution.Count];
+
         for (int i = 0; i < solution.Count; i++)
         {
             for (int j = i + 1; j < solution.Count; j++)
             {
                 if (HasLineOfSight(solution[i].position, solution[j].position))
+                {
                     visiblePairs++;
+                    stationDegree[i]++;
+                    stationDegree[j]++;
+                }
             }
         }
-        fitness += visiblePairs * 400f;
-        if (visiblePairs >= solution.Count - 1)
-            fitness += 10000f;
 
-        // ================== 9.1. ПОЛИГОНОМЕТРИЯ ЗАМКНУТОГО ХОДА ==================
-        // Станции сортируются по азимуту вокруг здания и должны образовывать видимый
-        // замкнутый ход: T1-T2-...-Tn-T1. Такой критерий заставляет ГА строить
-        // не произвольное облако точек, а связанный полигонометрический контур.
-        int traverseLinks = CountClosedTraverseLinks(solution, bounds);
-        float traverseRatio = solution.Count > 0 ? traverseLinks / (float)solution.Count : 0f;
-        fitness += traverseRatio * 120000f;
-
-        if (traverseLinks == solution.Count)
-            fitness += 250000f + CalculateClosedTraverseShapeScore(solution, bounds);
+        bool isClosedPolygon = IsClosedPolygon(solution);
+        if (!isClosedPolygon)
+        {
+            // ОЧЕНЬ БОЛЬШОЙ ШТРАФ за незамкнутую сеть
+            fitness -= 1000000f;
+            Debug.LogWarning($"️ Решение НЕ ЗАМКНУТО! Штраф: {fitness}");
+        }
         else
-            fitness -= (solution.Count - traverseLinks) * 60000f;
+        {
+            // Большой бонус за замкнутый полигон
+            fitness += 500000f;
+
+            // Дополнительный бонус если стартовые точки включены
+            if (startingPoints.Count > 0)
+            {
+                int startPointsUsed = 0;
+                foreach (var startPoint in startingPoints)
+                {
+                    if (solution.Any(s => Vector3.Distance(s.position, startPoint) < 2f))
+                        startPointsUsed++;
+                }
+
+                if (startPointsUsed == startingPoints.Count)
+                {
+                    fitness += 200000f; // Бонус за использование ВСЕХ стартовых точек
+                    Debug.Log($"✅ Все {startPointsUsed} стартовых точек использованы в замкнутой сети");
+                }
+            }
+        }
+        if (!isClosedPolygon)
+        {
+            // ОЧЕНЬ БОЛЬШОЙ ШТРАФ за незамкнутую сеть
+            fitness -= 1000000f;
+            Debug.LogWarning($"⚠️ Решение НЕ ЗАМКНУТО! Штраф: {fitness}");
+        }
+        else
+        {
+            // Большой бонус за замкнутый полигон
+            fitness += 500000f;
+
+            // Дополнительный бонус если стартовые точки включены
+            if (startingPoints.Count > 0)
+            {
+                int startPointsUsed = 0;
+                foreach (var startPoint in startingPoints)
+                {
+                    if (solution.Any(s => Vector3.Distance(s.position, startPoint) < 2f))
+                        startPointsUsed++;
+                }
+
+                if (startPointsUsed == startingPoints.Count)
+                {
+                    fitness += 200000f; // Бонус за использование ВСЕХ стартовых точек
+                    Debug.Log($"✅ Все {startPointsUsed} стартовых точек использованы в замкнутой сети");
+                }
+            }
+        }
 
         // Штраф за дублирующее покрытие
         for (int i = 0; i < solution.Count; i++)
@@ -2396,24 +1962,6 @@ public class GeodeticNetworkGenerator : MonoBehaviour
                 if (total > 0 && common > total * 0.8f)
                     fitness -= 3000f;
             }
-        }
-
-        // ================== 9.2. ЧИСЛО ОБУСЛОВЛЕННОСТИ ==================
-        double planCondition = CalculatePlanConditionNumberForSolution(solution);
-        if (double.IsInfinity(planCondition) || double.IsNaN(planCondition))
-        {
-            fitness -= 250000f;
-        }
-        else if (planCondition <= ExcellentConditionThreshold)
-        {
-            // Требуем именно "отличную" геометрию по шкале отчёта: cond < 1000.
-            fitness += 300000f;
-            fitness += (float)Mathf.Clamp01((float)(1.0 - planCondition / ExcellentConditionThreshold)) * 100000f;
-        }
-        else
-        {
-            float conditionPenalty = Mathf.Clamp((float)Math.Log10(planCondition / ExcellentConditionThreshold + 1.0), 0f, 6f);
-            fitness -= conditionPenalty * 90000f;
         }
 
         // ================== 10. ФИНАЛЬНЫЙ ШТРАФ/БОНУС ==================
@@ -2784,7 +2332,109 @@ public class GeodeticNetworkGenerator : MonoBehaviour
 
         return buildingHitCount % 2 == 1; // Нечетное число попаданий = внутри здания
     }
+    private bool IsNetworkCircular(List<Station> solution)
+    {
+        if (solution == null || solution.Count < 3) return false;
 
+        int n = solution.Count;
+        int[] degree = new int[n];
+        List<int>[] adj = new List<int>[n];
+        for (int i = 0; i < n; i++) adj[i] = new List<int>();
+
+        // Строим граф видимости между станциями
+        for (int i = 0; i < n; i++)
+        {
+            for (int j = i + 1; j < n; j++)
+            {
+                if (HasLineOfSight(solution[i].position, solution[j].position))
+                {
+                    adj[i].Add(j);
+                    adj[j].Add(i);
+                    degree[i]++;
+                    degree[j]++;
+                }
+            }
+        }
+
+        // Условие 1: Каждая станция должна видеть минимум 2 другие
+        for (int i = 0; i < n; i++)
+        {
+            if (degree[i] < 2) return false;
+        }
+
+        // Условие 2: 2-связность (удаление любой станции не разрывает сеть)
+        for (int removed = 0; removed < n; removed++)
+        {
+            bool[] visited = new bool[n];
+            visited[removed] = true;
+
+            int startNode = -1;
+            for (int i = 0; i < n; i++)
+            {
+                if (i != removed) { startNode = i; break; }
+            }
+            if (startNode < 0) continue;
+
+            // BFS
+            Queue<int> queue = new Queue<int>();
+            queue.Enqueue(startNode);
+            visited[startNode] = true;
+            int visitedCount = 1;
+
+            while (queue.Count > 0)
+            {
+                int curr = queue.Dequeue();
+                foreach (int neighbor in adj[curr])
+                {
+                    if (!visited[neighbor])
+                    {
+                        visited[neighbor] = true;
+                        visitedCount++;
+                        queue.Enqueue(neighbor);
+                    }
+                }
+            }
+
+            if (visitedCount != n - 1) return false;
+        }
+
+        return true;
+    }
+
+    private bool IsClosedPolygon(List<Station> solution)
+    {
+        if (solution == null || solution.Count < 3) return false;
+
+        // Сортируем станции по углу вокруг центра здания
+        Vector3 center = GetObjectBounds(targetBuilding).center;
+        var sorted = solution.Select((s, i) => new { station = s, index = i })
+            .OrderBy(x => {
+                Vector3 dir = x.station.position - center;
+                float angle = Mathf.Atan2(dir.z, dir.x) * Mathf.Rad2Deg;
+                return (angle + 360f) % 360f;
+            })
+            .Select(x => x.station)
+            .ToList();
+
+        // Проверяем что КАЖДАЯ станция видит следующую и предыдущую (замкнутый контур)
+        for (int i = 0; i < sorted.Count; i++)
+        {
+            int next = (i + 1) % sorted.Count;
+            int prev = (i - 1 + sorted.Count) % sorted.Count;
+
+            // Каждая станция должна видеть хотя бы двух соседей
+            bool seesNext = HasLineOfSight(sorted[i].position, sorted[next].position);
+            bool seesPrev = HasLineOfSight(sorted[i].position, sorted[prev].position);
+
+            if (!seesNext || !seesPrev)
+            {
+                Debug.LogWarning($"Станция {i} не видит соседей: next={seesNext}, prev={seesPrev}");
+                return false;
+            }
+        }
+
+        return true;
+    }
 
     // Проверка прямой видимости между точками
     private bool HasLineOfSight(Vector3 fromPos, Vector3 toPos)
