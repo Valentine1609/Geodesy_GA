@@ -2442,6 +2442,19 @@ public class GeodeticNetworkGenerator : MonoBehaviour
         return stationPosition + Vector3.up * 1.7f;
     }
 
+    private bool HasTagInHierarchy(Transform transform, string tag)
+    {
+        while (transform != null)
+        {
+            if (transform.CompareTag(tag))
+                return true;
+
+            transform = transform.parent;
+        }
+
+        return false;
+    }
+
     // Проверка прямой видимости между точками
     private bool HasLineOfSight(Vector3 fromPos, Vector3 toPos)
     {
@@ -2483,9 +2496,10 @@ public class GeodeticNetworkGenerator : MonoBehaviour
             if (dist - hit.distance <= endTolerance)
                 continue;
 
-            bool isBuilding =
-                hit.collider.CompareTag("building") ||
-                (hit.collider.transform.parent != null && hit.collider.transform.parent.CompareTag("building"));
+            if (HasTagInHierarchy(hit.collider.transform, "total_station"))
+                continue;
+
+            bool isBuilding = HasTagInHierarchy(hit.collider.transform, "building");
 
             bool isInObstacleMask = ((obstacleLayer.value & (1 << hit.collider.gameObject.layer)) != 0);
             if (!isBuilding && !isInObstacleMask)
@@ -2777,8 +2791,14 @@ public class GeodeticNetworkGenerator : MonoBehaviour
                     string toId = target.id;
                     Vector3 toPos = target.pos;
 
-                    // Построение линии в Unity ТОЛЬКО для видимых целей
-                    BuildLine(fromPos, toPos, Color.green, 0.02f);
+                    // Построение линии в Unity ТОЛЬКО для видимых целей.
+                    // Для станций рисуем линию на высоте прибора, а не между основаниями: иначе
+                    // при разной высоте станций сегмент может визуально уйти в землю/рельеф.
+                    Vector3 lineStart = GetStationSightPoint(fromPos);
+                    Vector3 lineEnd = toId.StartsWith("T")
+                        ? GetStationSightPoint(toPos)
+                        : toPos + Vector3.up * 0.5f;
+                    BuildLine(lineStart, lineEnd, Color.green, 0.02f);
 
                     // Расчет дирекционного угла
                     float dirDeg = CalculateAzimuthDegrees(fromPos, toPos);
