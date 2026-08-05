@@ -1885,7 +1885,7 @@ public class GeodeticNetworkGenerator : MonoBehaviour
         {
             for (int j = i + 1; j < solution.Count; j++)
             {
-                if (HasLineOfSight(solution[i].position, solution[j].position))
+                if (HasLineOfSight(GetStationSightPoint(solution[i].position), GetStationSightPoint(solution[j].position)))
                 {
                     visiblePairs++;
                     stationDegree[i]++;
@@ -2255,17 +2255,36 @@ public class GeodeticNetworkGenerator : MonoBehaviour
             }
         }
 
-        // 3. Проверка что точка находится на земле
-        float rayStart = Mathf.Max(bounds.max.y + 10f, spawn.y + 10f);
-        if (!Physics.Raycast(spawn + Vector3.up * rayStart, Vector3.down,
-            out RaycastHit hit, rayStart + 50f, groundLayer))
+        // 3. Проверка что точка находится на земле.
+        // Ищем именно поверхность земли под XZ станции и пропускаем здания/станции,
+        // чтобы при высоком здании raycast не ставил тахеометр на крышу или чужой коллайдер.
+        float rayStart = Mathf.Max(raycastHeight, bounds.size.y + 10f, 20f);
+        Vector3 rayOrigin = new Vector3(spawn.x, Mathf.Max(spawn.y + rayStart, bounds.max.y + 10f), spawn.z);
+        float rayDistance = Mathf.Max(rayOrigin.y - (bounds.min.y - 50f), rayStart + 50f);
+
+        RaycastHit[] groundHits = Physics.RaycastAll(
+            rayOrigin,
+            Vector3.down,
+            rayDistance,
+            groundLayer,
+            QueryTriggerInteraction.Ignore);
+
+        RaycastHit? groundHit = groundHits
+            .Where(h => h.collider != null
+                && !HasTagInHierarchy(h.collider.transform, "building")
+                && !HasTagInHierarchy(h.collider.transform, "total_station"))
+            .OrderBy(h => h.distance)
+            .Cast<RaycastHit?>()
+            .FirstOrDefault();
+
+        if (!groundHit.HasValue)
         {
             Debug.LogWarning($"Не удалось найти землю под позицией: {spawn}");
             return false;
         }
 
         // Корректируем позицию на высоту земли
-        spawn = hit.point;
+        spawn = groundHit.Value.point;
 
         // 4. Финальная проверка после коррекции высоты
         if (IsInsideAnyBuilding(spawn))
@@ -2346,7 +2365,7 @@ public class GeodeticNetworkGenerator : MonoBehaviour
         {
             for (int j = i + 1; j < n; j++)
             {
-                if (HasLineOfSight(solution[i].position, solution[j].position))
+                if (HasLineOfSight(GetStationSightPoint(solution[i].position), GetStationSightPoint(solution[j].position)))
                 {
                     adj[i].Add(j);
                     adj[j].Add(i);
@@ -2423,8 +2442,8 @@ public class GeodeticNetworkGenerator : MonoBehaviour
             int prev = (i - 1 + sorted.Count) % sorted.Count;
 
             // Каждая станция должна видеть хотя бы двух соседей
-            bool seesNext = HasLineOfSight(sorted[i].position, sorted[next].position);
-            bool seesPrev = HasLineOfSight(sorted[i].position, sorted[prev].position);
+            bool seesNext = HasLineOfSight(GetStationSightPoint(sorted[i].position), GetStationSightPoint(sorted[next].position));
+            bool seesPrev = HasLineOfSight(GetStationSightPoint(sorted[i].position), GetStationSightPoint(sorted[prev].position));
 
             if (!seesNext || !seesPrev)
             {
@@ -2434,6 +2453,25 @@ public class GeodeticNetworkGenerator : MonoBehaviour
         }
 
         return true;
+    }
+
+
+    private Vector3 GetStationSightPoint(Vector3 stationPosition)
+    {
+        return stationPosition + Vector3.up * 1.7f;
+    }
+
+    private bool HasTagInHierarchy(Transform transform, string tag)
+    {
+        while (transform != null)
+        {
+            if (transform.CompareTag(tag))
+                return true;
+
+            transform = transform.parent;
+        }
+
+        return false;
     }
 
     // Проверка прямой видимости между точками
@@ -2477,9 +2515,10 @@ public class GeodeticNetworkGenerator : MonoBehaviour
             if (dist - hit.distance <= endTolerance)
                 continue;
 
-            bool isBuilding =
-                hit.collider.CompareTag("building") ||
-                (hit.collider.transform.parent != null && hit.collider.transform.parent.CompareTag("building"));
+            if (HasTagInHierarchy(hit.collider.transform, "total_station"))
+                continue;
+
+            bool isBuilding = HasTagInHierarchy(hit.collider.transform, "building");
 
             bool isInObstacleMask = ((obstacleLayer.value & (1 << hit.collider.gameObject.layer)) != 0);
             if (!isBuilding && !isInObstacleMask)
@@ -2496,7 +2535,7 @@ public class GeodeticNetworkGenerator : MonoBehaviour
     private HashSet<Transform> GetVisibleGradesFromPos(Vector3 pos)
     {
         HashSet<Transform> visible = new HashSet<Transform>();
-        Vector3 from = pos + Vector3.up * 1.7f;
+        Vector3 from = GetStationSightPoint(pos);
 
         foreach (var g in grades)
         {
@@ -2564,7 +2603,7 @@ public class GeodeticNetworkGenerator : MonoBehaviour
         if (ms60 == null || grade == null) return false;
 
         // Используем ту же высоту, что и в GetVisibleGradesFromPos
-        Vector3 fromEyePos = ms60.position + Vector3.up * 1.7f;
+        Vector3 fromEyePos = GetStationSightPoint(ms60.position);
         Vector3 toTargetPos = grade.position + Vector3.up * 0.5f;
 
         // Дополнительная проверка: линия должна быть выше минимальной высоты
@@ -2749,8 +2788,10 @@ public class GeodeticNetworkGenerator : MonoBehaviour
 
                 // ИСПРАВЛЕНИЕ: Используем ту же проверку видимости, что и в GetVisibleGradesFromPos
                 // для консистентности
-                Vector3 fromEyePos = fromPos + Vector3.up * 1.7f;
-                Vector3 toTargetPos = toPos + Vector3.up * 0.5f;
+                Vector3 fromEyePos = GetStationSightPoint(fromPos);
+                Vector3 toTargetPos = toId.StartsWith("T")
+                    ? GetStationSightPoint(toPos)
+                    : toPos + Vector3.up * 0.5f;
 
                 if (HasLineOfSight(fromEyePos, toTargetPos))
                 {
@@ -2769,8 +2810,14 @@ public class GeodeticNetworkGenerator : MonoBehaviour
                     string toId = target.id;
                     Vector3 toPos = target.pos;
 
-                    // Построение линии в Unity ТОЛЬКО для видимых целей
-                    BuildLine(fromPos, toPos, Color.green, 0.02f);
+                    // Построение линии в Unity ТОЛЬКО для видимых целей.
+                    // Для станций рисуем линию на высоте прибора, а не между основаниями: иначе
+                    // при разной высоте станций сегмент может визуально уйти в землю/рельеф.
+                    Vector3 lineStart = GetStationSightPoint(fromPos);
+                    Vector3 lineEnd = toId.StartsWith("T")
+                        ? GetStationSightPoint(toPos)
+                        : toPos + Vector3.up * 0.5f;
+                    BuildLine(lineStart, lineEnd, Color.green, 0.02f);
 
                     // Расчет дирекционного угла
                     float dirDeg = CalculateAzimuthDegrees(fromPos, toPos);
