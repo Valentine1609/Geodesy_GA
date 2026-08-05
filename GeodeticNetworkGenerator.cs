@@ -1885,7 +1885,7 @@ public class GeodeticNetworkGenerator : MonoBehaviour
         {
             for (int j = i + 1; j < solution.Count; j++)
             {
-                if (HasLineOfSight(solution[i].position, solution[j].position))
+                if (HasLineOfSight(GetStationSightPoint(solution[i].position), GetStationSightPoint(solution[j].position)))
                 {
                     visiblePairs++;
                     stationDegree[i]++;
@@ -2346,7 +2346,7 @@ public class GeodeticNetworkGenerator : MonoBehaviour
         {
             for (int j = i + 1; j < n; j++)
             {
-                if (HasLineOfSight(solution[i].position, solution[j].position))
+                if (HasLineOfSight(GetStationSightPoint(solution[i].position), GetStationSightPoint(solution[j].position)))
                 {
                     adj[i].Add(j);
                     adj[j].Add(i);
@@ -2423,8 +2423,8 @@ public class GeodeticNetworkGenerator : MonoBehaviour
             int prev = (i - 1 + sorted.Count) % sorted.Count;
 
             // Каждая станция должна видеть хотя бы двух соседей
-            bool seesNext = HasLineOfSight(sorted[i].position, sorted[next].position);
-            bool seesPrev = HasLineOfSight(sorted[i].position, sorted[prev].position);
+            bool seesNext = HasLineOfSight(GetStationSightPoint(sorted[i].position), GetStationSightPoint(sorted[next].position));
+            bool seesPrev = HasLineOfSight(GetStationSightPoint(sorted[i].position), GetStationSightPoint(sorted[prev].position));
 
             if (!seesNext || !seesPrev)
             {
@@ -2434,6 +2434,12 @@ public class GeodeticNetworkGenerator : MonoBehaviour
         }
 
         return true;
+    }
+
+
+    private Vector3 GetStationSightPoint(Vector3 stationPosition)
+    {
+        return stationPosition + Vector3.up * 1.7f;
     }
 
     // Проверка прямой видимости между точками
@@ -2496,7 +2502,7 @@ public class GeodeticNetworkGenerator : MonoBehaviour
     private HashSet<Transform> GetVisibleGradesFromPos(Vector3 pos)
     {
         HashSet<Transform> visible = new HashSet<Transform>();
-        Vector3 from = pos + Vector3.up * 1.7f;
+        Vector3 from = GetStationSightPoint(pos);
 
         foreach (var g in grades)
         {
@@ -2564,7 +2570,7 @@ public class GeodeticNetworkGenerator : MonoBehaviour
         if (ms60 == null || grade == null) return false;
 
         // Используем ту же высоту, что и в GetVisibleGradesFromPos
-        Vector3 fromEyePos = ms60.position + Vector3.up * 1.7f;
+        Vector3 fromEyePos = GetStationSightPoint(ms60.position);
         Vector3 toTargetPos = grade.position + Vector3.up * 0.5f;
 
         // Дополнительная проверка: линия должна быть выше минимальной высоты
@@ -2749,8 +2755,10 @@ public class GeodeticNetworkGenerator : MonoBehaviour
 
                 // ИСПРАВЛЕНИЕ: Используем ту же проверку видимости, что и в GetVisibleGradesFromPos
                 // для консистентности
-                Vector3 fromEyePos = fromPos + Vector3.up * 1.7f;
-                Vector3 toTargetPos = toPos + Vector3.up * 0.5f;
+                Vector3 fromEyePos = GetStationSightPoint(fromPos);
+                Vector3 toTargetPos = toId.StartsWith("T")
+                    ? GetStationSightPoint(toPos)
+                    : toPos + Vector3.up * 0.5f;
 
                 if (HasLineOfSight(fromEyePos, toTargetPos))
                 {
