@@ -1,0 +1,28 @@
+{
+  "name": "SYNTHETIC DEMO - not the object in the satellite image",
+  "image_size_px": [500, 350],
+  "origin_px": [0, 350],
+  "metres_per_pixel": 0.25,
+  "station_count": 6,
+  "min_station_separation_m": 8,
+  "max_target_distance_m": 80,
+  "max_vertical_angle_deg": 60,
+  "max_station_link_m": 100,
+  "distance_sigma_mm": 2,
+  "angle_sigma_arcsec": 2,
+  "height_basis": "Synthetic independent values for a numerical test only",
+  "default_station_y_m": 0.0,
+  "marks": [
+    {"id":"G1", "pixel":[315,125], "y_m":1.5},
+    {"id":"G2", "pixel":[265,125], "y_m":2.1},
+    {"id":"G3", "pixel":[195,125], "y_m":1.6},
+    {"id":"G4", "pixel":[135,125], "y_m":0.9},
+    {"id":"G5", "pixel":[135,225], "y_m":0.8},
+    {"id":"G6", "pixel":[185,225], "y_m":1.4},
+    {"id":"G7", "pixel":[240,225], "y_m":2.5},
+    {"id":"G8", "pixel":[285,225], "y_m":1.8},
+    {"id":"G9", "pixel":[335,225], "y_m":1.3}
+  ],
+  "obstacle_polygons_px": [[[120,125],[350,125],[350,225],[120,225]]],
+  "allowed_polygons_px": [[[5,5],[495,5],[495,345],[5,345]]]
+}

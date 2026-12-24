@@ -1,0 +1,170 @@
+{
+  "scenario": "SYNTHETIC DEMO - not the object in the satellite image",
+  "mode": "3d",
+  "height_basis": "Synthetic independent values for a numerical test only",
+  "metres_per_pixel": 0.25,
+  "visibility_basis": "mask",
+  "station_pairs_policy": "source",
+  "distance_sigma_mm": 2,
+  "angle_sigma_arcsec": 2,
+  "station_count": 6,
+  "mark_count": 9,
+  "connections_station_mark": {
+    "T1": [
+      "G1",
+      "G2",
+      "G3",
+      "G4"
+    ],
+    "T2": [
+      "G1",
+      "G2",
+      "G3",
+      "G4"
+    ],
+    "T3": [
+      "G1",
+      "G2",
+      "G3",
+      "G4"
+    ],
+    "T4": [
+      "G5",
+      "G6",
+      "G7",
+      "G8",
+      "G9"
+    ],
+    "T5": [
+      "G5",
+      "G6",
+      "G7",
+      "G8",
+      "G9"
+    ],
+    "T6": [
+      "G5",
+      "G6",
+      "G7",
+      "G8",
+      "G9"
+    ]
+  },
+  "station_links_in_visibility_model": [
+    [
+      "T1",
+      "T2"
+    ],
+    [
+      "T1",
+      "T3"
+    ],
+    [
+      "T1",
+      "T6"
+    ],
+    [
+      "T2",
+      "T3"
+    ],
+    [
+      "T3",
+      "T4"
+    ],
+    [
+      "T4",
+      "T5"
+    ],
+    [
+      "T4",
+      "T6"
+    ],
+    [
+      "T5",
+      "T6"
+    ]
+  ],
+  "station_graph_connected": true,
+  "coverage": {
+    "G1": 3,
+    "G2": 3,
+    "G3": 3,
+    "G4": 3,
+    "G5": 3,
+    "G6": 3,
+    "G7": 3,
+    "G8": 3,
+    "G9": 3
+  },
+  "covered_marks": 9,
+  "repeated_marks": 9,
+  "station_removals_retaining_all_marks": 6,
+  "planning_checks_passed": true,
+  "issues": [],
+  "matrix_observations": {
+    "station_mark_distances": 27,
+    "horizontal_angles": 48,
+    "vertical_angle_differences": 48,
+    "station_station_distances": 15
+  },
+  "spectral": {
+    "matrix_dimension": 45,
+    "rank": 40,
+    "nullity": 5,
+    "relative_threshold": 1e-12,
+    "eigenvalues": [
+      -2.9888319200564354e-08,
+      -1.3237629523585884e-08,
+      4.247135459149104e-09,
+      4.605648260194128e-08,
+      5.81784291715748e-08,
+      234251.38886359442,
+      322731.76307155006,
+      401789.92883808445,
+      783376.6173978822,
+      859182.8870724877,
+      1820418.5628575394,
+      1896555.8910916455,
+      2116078.8518619323,
+      2412952.5301846736,
+      2664522.254949214,
+      3734966.1751167215,
+      5057495.2355571445,
+      7618571.092318414,
+      10933822.739914374,
+      11969451.897347907,
+      24096286.377046477,
+      26447555.363015953,
+      43554011.173995115,
+      48101994.00162784,
+      48104584.13161911,
+      49372362.75624565,
+      52821569.847241156,
+      68681740.05677468,
+      81303188.51895303,
+      106602526.77277789,
+      114861531.71131617,
+      130674582.38506511,
+      139874103.55180946,
+      158743890.5119864,
+      160197704.4533577,
+      174927026.99463952,
+      183228907.7896029,
+      190664602.24729273,
+      191144962.26530087,
+      201464519.15320295,
+      201776376.25146574,
+      232245482.07279396,
+      242771220.90853775,
+      263243132.22430682,
+      291252912.33085907
+    ],
+    "positive_spectrum_condition": 1243.3348367486387,
+    "K8": 724.8885336004273,
+    "K8_legacy_200": 137.65622548252105,
+    "legacy_rotations": 200,
+    "legacy_max_offdiag": 4595921.731153902,
+    "legacy_max_offdiag_relative": 0.015779830987348212,
+    "legacy_converged": false
+  }
+}

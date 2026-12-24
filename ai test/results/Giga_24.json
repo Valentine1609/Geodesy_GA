@@ -1,0 +1,298 @@
+{
+  "scenario": "Объект — исходная ситуация",
+  "mode": "2d",
+  "height_basis": null,
+  "metres_per_pixel": 0.09081532183729997,
+  "visibility_basis": "mask",
+  "station_pairs_policy": "visible",
+  "distance_sigma_mm": 2,
+  "angle_sigma_arcsec": 2,
+  "station_count": 8,
+  "mark_count": 9,
+  "connections_station_mark": {
+    "T1": [
+      "G5",
+      "G6",
+      "G7",
+      "G8"
+    ],
+    "T2": [
+      "G5",
+      "G6",
+      "G7",
+      "G8"
+    ],
+    "T3": [
+      "G5",
+      "G6",
+      "G7",
+      "G8"
+    ],
+    "T4": [
+      "G5",
+      "G6",
+      "G7",
+      "G8"
+    ],
+    "T5": [
+      "G5",
+      "G6",
+      "G7",
+      "G8"
+    ],
+    "T6": [],
+    "T7": [],
+    "T8": []
+  },
+  "station_links_in_visibility_model": [
+    [
+      "T1",
+      "T2"
+    ],
+    [
+      "T1",
+      "T3"
+    ],
+    [
+      "T1",
+      "T4"
+    ],
+    [
+      "T1",
+      "T5"
+    ],
+    [
+      "T2",
+      "T3"
+    ],
+    [
+      "T2",
+      "T4"
+    ],
+    [
+      "T2",
+      "T5"
+    ],
+    [
+      "T3",
+      "T4"
+    ],
+    [
+      "T3",
+      "T5"
+    ],
+    [
+      "T4",
+      "T5"
+    ]
+  ],
+  "station_graph_connected": false,
+  "coverage": {
+    "G1": 0,
+    "G2": 0,
+    "G3": 0,
+    "G4": 0,
+    "G5": 5,
+    "G6": 5,
+    "G7": 5,
+    "G8": 5,
+    "G9": 0
+  },
+  "covered_marks": 4,
+  "repeated_marks": 4,
+  "station_removals_retaining_all_marks": 0,
+  "planning_checks_passed": false,
+  "issues": [
+    "T6: station in/on mapped obstacle",
+    "T6: station outside permitted areas",
+    "T7: station in/on mapped obstacle",
+    "T7: station outside permitted areas",
+    "T8: station in/on mapped obstacle",
+    "T8: station outside permitted areas",
+    "At least one station sees no marks",
+    "At least one mark is uncovered",
+    "Station graph disconnected under supplied visibility model"
+  ],
+  "matrix_observations": {
+    "station_mark_distances": 20,
+    "horizontal_angles": 30,
+    "vertical_angle_differences": 0,
+    "station_station_distances": 10
+  },
+  "spectral": {
+    "matrix_dimension": 34,
+    "rank": 15,
+    "nullity": 19,
+    "relative_threshold": 1e-12,
+    "eigenvalues": [
+      -2.3449873264818516e-07,
+      -2.1770653173108975e-07,
+      -2.089352040300939e-07,
+      -1.8921402206793492e-07,
+      -1.6986286912614016e-07,
+      -8.646466174722266e-08,
+      -7.878614854599743e-08,
+      -3.734376998758366e-08,
+      0.0,
+      0.0,
+      2.095006228593287e-08,
+      5.071226494387252e-08,
+      5.936779115364406e-08,
+      1.0691820157445348e-07,
+      1.5728314376653285e-07,
+      1.7061167224439992e-07,
+      1.8533702961505398e-07,
+      2.4713435080772556e-07,
+      3.0537483492591855e-07,
+      1365439.1121710073,
+      1892720.902972947,
+      2143368.132108885,
+      3927393.633372621,
+      14800033.132364165,
+      28836689.466589175,
+      104881051.26526478,
+      175188987.27803767,
+      284434404.6310363,
+      427318448.9496506,
+      678247759.5947602,
+      881363628.3828838,
+      1038884459.5642891,
+      1625443081.7371776,
+      2004570941.4637043
+    ],
+    "positive_spectrum_condition": 1468.0778685740856,
+    "K4_planar": "inf"
+  },
+  "result_format_version": 2,
+  "image_size_px": [
+    1919.0,
+    1023.0
+  ],
+  "origin_px": [
+    0.0,
+    0.0
+  ],
+  "stations": [
+    {
+      "id": "T1",
+      "pixel": [
+        280.0,
+        680.0
+      ]
+    },
+    {
+      "id": "T2",
+      "pixel": [
+        450.0,
+        680.0
+      ]
+    },
+    {
+      "id": "T3",
+      "pixel": [
+        620.0,
+        680.0
+      ]
+    },
+    {
+      "id": "T4",
+      "pixel": [
+        800.0,
+        680.0
+      ]
+    },
+    {
+      "id": "T5",
+      "pixel": [
+        1050.0,
+        680.0
+      ]
+    },
+    {
+      "id": "T6",
+      "pixel": [
+        1250.0,
+        580.0
+      ]
+    },
+    {
+      "id": "T7",
+      "pixel": [
+        1150.0,
+        400.0
+      ]
+    },
+    {
+      "id": "T8",
+      "pixel": [
+        900.0,
+        380.0
+      ]
+    }
+  ],
+  "marks": [
+    {
+      "id": "G1",
+      "pixel": [
+        1254.0,
+        330.0
+      ]
+    },
+    {
+      "id": "G2",
+      "pixel": [
+        711.0,
+        378.0
+      ]
+    },
+    {
+      "id": "G3",
+      "pixel": [
+        542.0,
+        389.0
+      ]
+    },
+    {
+      "id": "G4",
+      "pixel": [
+        360.0,
+        404.0
+      ]
+    },
+    {
+      "id": "G5",
+      "pixel": [
+        377.0,
+        649.0
+      ]
+    },
+    {
+      "id": "G6",
+      "pixel": [
+        509.0,
+        621.0
+      ]
+    },
+    {
+      "id": "G7",
+      "pixel": [
+        785.0,
+        596.0
+      ]
+    },
+    {
+      "id": "G8",
+      "pixel": [
+        1003.0,
+        634.0
+      ]
+    },
+    {
+      "id": "G9",
+      "pixel": [
+        1349.0,
+        548.0
+      ]
+    }
+  ]
+}

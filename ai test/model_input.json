@@ -1,0 +1,77 @@
+{
+  "image_size_px": [
+    1919,
+    1023
+  ],
+  "metres_per_pixel": 0.09081532183729997,
+  "station_count": 8,
+  "min_station_separation_m": 8,
+  "max_target_distance_m": 80,
+  "distance_sigma_mm": 2,
+  "angle_sigma_arcsec": 2,
+  "marks": [
+    {
+      "id": "G1",
+      "pixel": [
+        1254,
+        330
+      ]
+    },
+    {
+      "id": "G2",
+      "pixel": [
+        711,
+        378
+      ]
+    },
+    {
+      "id": "G3",
+      "pixel": [
+        542,
+        389
+      ]
+    },
+    {
+      "id": "G4",
+      "pixel": [
+        360,
+        404
+      ]
+    },
+    {
+      "id": "G5",
+      "pixel": [
+        377,
+        649
+      ]
+    },
+    {
+      "id": "G6",
+      "pixel": [
+        509,
+        621
+      ]
+    },
+    {
+      "id": "G7",
+      "pixel": [
+        785,
+        596
+      ]
+    },
+    {
+      "id": "G8",
+      "pixel": [
+        1003,
+        634
+      ]
+    },
+    {
+      "id": "G9",
+      "pixel": [
+        1349,
+        548
+      ]
+    }
+  ]
+}

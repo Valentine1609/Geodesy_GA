@@ -1,0 +1,291 @@
+{
+  "scenario": "Объект — исходная ситуация",
+  "mode": "2d",
+  "height_basis": null,
+  "metres_per_pixel": 0.09081532183729997,
+  "visibility_basis": "mask",
+  "station_pairs_policy": "visible",
+  "distance_sigma_mm": 2,
+  "angle_sigma_arcsec": 2,
+  "station_count": 8,
+  "mark_count": 9,
+  "connections_station_mark": {
+    "T1": [],
+    "T2": [
+      "G2",
+      "G3",
+      "G4"
+    ],
+    "T3": [
+      "G9"
+    ],
+    "T4": [
+      "G9"
+    ],
+    "T5": [
+      "G8",
+      "G9"
+    ],
+    "T6": [
+      "G5",
+      "G6",
+      "G7",
+      "G8"
+    ],
+    "T7": [
+      "G5",
+      "G6",
+      "G7",
+      "G8"
+    ],
+    "T8": [
+      "G5",
+      "G6",
+      "G7",
+      "G8"
+    ]
+  },
+  "station_links_in_visibility_model": [
+    [
+      "T1",
+      "T8"
+    ],
+    [
+      "T3",
+      "T4"
+    ],
+    [
+      "T3",
+      "T5"
+    ],
+    [
+      "T4",
+      "T5"
+    ],
+    [
+      "T5",
+      "T6"
+    ],
+    [
+      "T5",
+      "T7"
+    ],
+    [
+      "T6",
+      "T7"
+    ],
+    [
+      "T6",
+      "T8"
+    ],
+    [
+      "T7",
+      "T8"
+    ]
+  ],
+  "station_graph_connected": false,
+  "coverage": {
+    "G1": 0,
+    "G2": 1,
+    "G3": 1,
+    "G4": 1,
+    "G5": 3,
+    "G6": 3,
+    "G7": 3,
+    "G8": 4,
+    "G9": 3
+  },
+  "covered_marks": 8,
+  "repeated_marks": 5,
+  "station_removals_retaining_all_marks": 0,
+  "planning_checks_passed": false,
+  "issues": [
+    "T1: station outside permitted areas",
+    "T2: station outside permitted areas",
+    "At least one station sees no marks",
+    "At least one mark is uncovered",
+    "Station graph disconnected under supplied visibility model"
+  ],
+  "matrix_observations": {
+    "station_mark_distances": 19,
+    "horizontal_angles": 22,
+    "vertical_angle_differences": 0,
+    "station_station_distances": 9
+  },
+  "spectral": {
+    "matrix_dimension": 34,
+    "rank": 25,
+    "nullity": 9,
+    "relative_threshold": 1e-12,
+    "eigenvalues": [
+      -6.666198622455871e-07,
+      -5.31716240419479e-07,
+      -2.989589143575096e-07,
+      -6.77712001158272e-08,
+      1.5976869370354524e-09,
+      3.0043450679687e-08,
+      9.636460838370093e-08,
+      3.461919530639036e-07,
+      5.772328360250253e-07,
+      577.434718303465,
+      75336.48563424645,
+      153903.31425355334,
+      250000.0000000977,
+      275578.0025184334,
+      318151.5122796324,
+      434287.8562362691,
+      673115.2508192477,
+      744240.8448281161,
+      857578.3320452679,
+      979529.884415058,
+      1151448.7631739215,
+      1426079.8197362302,
+      1507176.8727725213,
+      4830536.686126199,
+      40987943.676268004,
+      78680516.48759991,
+      116242640.47878933,
+      155811346.7007344,
+      260270910.54476604,
+      298618615.31090796,
+      319236685.48966044,
+      826463989.5614094,
+      2546791037.4731793,
+      6770381991.03926
+    ],
+    "positive_spectrum_condition": 11724930.587705247,
+    "K4_planar": "inf"
+  },
+  "result_format_version": 2,
+  "image_size_px": [
+    1919.0,
+    1023.0
+  ],
+  "origin_px": [
+    0.0,
+    0.0
+  ],
+  "stations": [
+    {
+      "id": "T1",
+      "pixel": [
+        270.0,
+        600.0
+      ]
+    },
+    {
+      "id": "T2",
+      "pixel": [
+        520.0,
+        372.0
+      ]
+    },
+    {
+      "id": "T3",
+      "pixel": [
+        1400.0,
+        420.0
+      ]
+    },
+    {
+      "id": "T4",
+      "pixel": [
+        1450.0,
+        520.0
+      ]
+    },
+    {
+      "id": "T5",
+      "pixel": [
+        1450.0,
+        640.0
+      ]
+    },
+    {
+      "id": "T6",
+      "pixel": [
+        950.0,
+        662.0
+      ]
+    },
+    {
+      "id": "T7",
+      "pixel": [
+        620.0,
+        660.0
+      ]
+    },
+    {
+      "id": "T8",
+      "pixel": [
+        350.0,
+        790.0
+      ]
+    }
+  ],
+  "marks": [
+    {
+      "id": "G1",
+      "pixel": [
+        1254.0,
+        330.0
+      ]
+    },
+    {
+      "id": "G2",
+      "pixel": [
+        711.0,
+        378.0
+      ]
+    },
+    {
+      "id": "G3",
+      "pixel": [
+        542.0,
+        389.0
+      ]
+    },
+    {
+      "id": "G4",
+      "pixel": [
+        360.0,
+        404.0
+      ]
+    },
+    {
+      "id": "G5",
+      "pixel": [
+        377.0,
+        649.0
+      ]
+    },
+    {
+      "id": "G6",
+      "pixel": [
+        509.0,
+        621.0
+      ]
+    },
+    {
+      "id": "G7",
+      "pixel": [
+        785.0,
+        596.0
+      ]
+    },
+    {
+      "id": "G8",
+      "pixel": [
+        1003.0,
+        634.0
+      ]
+    },
+    {
+      "id": "G9",
+      "pixel": [
+        1349.0,
+        548.0
+      ]
+    }
+  ]
+}

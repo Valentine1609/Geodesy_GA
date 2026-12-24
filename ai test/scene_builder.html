@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Подготовка исходных данных и просмотр результатов сети</title>
+<style>
+:root{font-family:Arial,sans-serif;color:#172c39;background:#f4f6f8}*{box-sizing:border-box}body{margin:0}header{padding:20px 24px;background:white;border-bottom:1px solid #cdd7de}h1{font-size:24px;margin:0 0 8px}h2{font-size:18px;margin:0 0 12px}p{line-height:1.45;margin:8px 0}main{display:grid;grid-template-columns:290px minmax(0,1fr);gap:16px;padding:16px;max-width:1800px;margin:auto}.panel{background:white;padding:16px;border:1px solid #cdd7de;border-radius:9px;min-width:0}.controls label{display:block;margin:10px 0 4px;font-size:13px;color:#344a58}.controls input:not([type=file]),select{padding:8px;border:1px solid #bbc9d3;border-radius:5px;width:100%;font:inherit}.controls input[type=file]{max-width:100%}.button-list{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}button{font:inherit;font-size:13px;border:1px solid #92aebf;background:#f5f9fc;color:#173c54;padding:9px 10px;border-radius:6px;cursor:pointer}button.active{background:#0d6584;color:white;border-color:#0d6584}button.primary{background:#126785;color:white;border-color:#126785}button.danger{background:#fff5f3;color:#8b3628}button:disabled{opacity:.5;cursor:default}.note{font-size:13px;color:#526875}.map-wrap{position:relative;border:1px solid #c7d3da;border-radius:7px;background:#e4ebef;overflow:hidden;min-height:260px;display:flex;align-items:center;justify-content:center}canvas{display:none;width:100%;height:auto;cursor:crosshair;touch-action:manipulation}.status{white-space:pre-line;font-size:13px;min-height:44px;color:#213f51;background:#eef4f8;padding:10px 12px;margin:12px 0;border-radius:6px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.legend{display:flex;flex-wrap:wrap;gap:16px;font-size:12px;margin:12px 0}.dot{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:4px}.tablewrap{overflow:auto}table{border-collapse:collapse;width:100%;font-size:13px}td,th{padding:7px;border-bottom:1px solid #e2e9ed;text-align:left}td input{width:90px;padding:5px;border:1px solid #a8bfcb;border-radius:4px}.msg{font-weight:600;font-size:13px;color:#aa3e27}.exports{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.small{font-size:12px;color:#526875}@media(max-width:850px){main{grid-template-columns:1fr}.controls{order:2}.workspace{order:1}}
+.result-panel{border:1px solid #c7d3da;border-radius:7px;padding:14px;margin:14px 0;background:#f9fbfc}.result-panel h2{margin:0 0 6px}.result-name{font-size:13px;overflow-wrap:anywhere;color:#526875}.result-warning{font-size:13px;background:#fff4dd;color:#78520f;border:1px solid #efd5a5;border-radius:5px;padding:9px 10px}.result-panel ul{font-size:13px;line-height:1.5;padding-left:20px;margin:7px 0}.result-panel table td:last-child{font-weight:600}.result-panel table th{background:#eaf1f5}.layer-options{display:flex;flex-wrap:wrap;gap:12px;font-size:13px;margin:9px 0}.layer-options label{display:flex;align-items:center;gap:6px}.layer-options input{margin:0}.result-panel .tablewrap{margin-top:9px}.result-panel .note{margin:8px 0}.conditions{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}@media(max-width:850px){.conditions{grid-template-columns:1fr}}[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header><h1>Подготовка исходных данных для проектирования сети</h1><p class="note">Локальная разметка точек и препятствий на исходном снимке. Файлы остаются на компьютере.</p></header>
+<main>
+  <section class="panel controls">
+    <h2>Исходные данные</h2>
+    <label for="image">Спутниковый снимок без прежних станций</label>
+    <input id="image" type="file" accept="image/*">
+    <label for="importScene">Продолжить разметку из scene.json (сначала откройте снимок)</label><input id="importScene" type="file" accept=".json,application/json">
+    <label for="name">Название объекта / ситуации</label><input id="name" value="Объект — исходная ситуация">
+    <label for="scale">Известная длина масштабного отрезка, м</label><input id="scale" type="number" min="0.01" step="any" value="6">
+    <div class="grid"><div><label for="stationCount">Число станций</label><input id="stationCount" type="number" min="2" step="1" value="6"></div><div><label for="sep">Мин. расстояние, м</label><input id="sep" type="number" min="0.01" step="any" value="8"></div>
+    <div><label for="dist">СКП расстояния, мм</label><input id="dist" type="number" min="0.001" step="any" value="2"></div><div><label for="ang">СКП угла, ″</label><input id="ang" type="number" min="0.001" step="any" value="2"></div></div>
+    <label for="target">Следующая марка</label><select id="target"></select>
+    <div class="button-list">
+      <button data-mode="scale" class="active">Масштаб</button><button data-mode="mark">Марки</button><button data-mode="obstacle">Препятствия</button><button data-mode="allowed">Допустимые зоны</button>
+    </div>
+    <div class="button-list"><button id="finish" disabled>Завершить полигон</button><button id="undo">Отменить последнее</button><button id="clear" class="danger">Очистить выбранный слой</button></div>
+    <p class="note">Предварительная разметка должна отражать реальные места марок и наземные границы препятствий. Крыши и тени могут искажать контур.</p>
+    <h2 style="margin-top:22px">Высоты (для 3D)</h2>
+    <p class="small">Заполняйте только по единой принятой системе высот или зафиксированному условному сценарию. Для 2D оставьте пустыми.</p>
+    <label for="basis">Источник/допущение о высотах</label><input id="basis" placeholder="Например, измеренные высоты...">
+    <label for="height">Единая Y станций, м (при наличии основания)</label><input id="height" type="number" step="any" placeholder="не задано">
+    <h2 style="margin-top:22px">Просмотр сети</h2>
+    <label for="preview">Ответ модели или результат расчёта (.json)</label><input type="file" id="preview" accept=".json,application/json">
+    <div id="legacyDesignWrap" hidden>
+      <label for="legacyDesign">Исходный ответ модели с координатами (.json)</label><input type="file" id="legacyDesign" accept=".json,application/json">
+      <p class="small">Нужен для старого файла расчёта, в котором нет координат станций.</p>
+    </div>
+    <div class="button-list"><button id="removePreview">Очистить просмотр сети</button></div>
+  </section>
+  <section class="panel workspace">
+    <h2>Разметка снимка</h2>
+    <div id="status" class="status">Сначала выберите исходный снимок.</div>
+    <div class="map-wrap"><span id="empty" class="note">Снимок не загружен</span><canvas id="map"></canvas></div>
+    <div class="legend"><span><i class="dot" style="background:#f9d749"></i>масштаб</span><span><i class="dot" style="background:#28c7e0"></i>марки</span><span><i class="dot" style="background:#e75249"></i>препятствия</span><span><i class="dot" style="background:#3ab77f"></i>допустимые зоны</span><span><i class="dot" style="background:#ff9d34"></i>станции модели</span><span id="issueLegend" hidden><i class="dot" style="background:#f45a72"></i>станции с замечаниями</span><span id="markLinkLegend" hidden><i class="dot" style="background:#25cde8"></i>станция — марка</span><span id="stationLinkLegend" hidden><i class="dot" style="background:#dba9ff"></i>связи между станциями</span></div>
+    <p class="msg" id="message" role="status" aria-live="polite"></p>
+    <section id="resultPanel" class="result-panel" hidden aria-label="Результаты расчёта">
+      <h2>Результат расчёта</h2>
+      <p class="result-name" id="resultFileName"></p>
+      <p class="result-warning" id="resultWarning" hidden></p>
+      <div id="layerOptions" class="layer-options" hidden>
+        <label><input type="checkbox" id="showMarkLinks" checked>Связи станция — марка</label>
+        <label><input type="checkbox" id="showStationLinks" checked>Видимые связи между станциями</label>
+      </div>
+      <div class="conditions">
+        <div class="tablewrap"><table><thead><tr><th>Показатель</th><th>Значение</th></tr></thead><tbody id="resultMetrics"></tbody></table></div>
+        <div><h2 style="font-size:15px;margin-top:9px">Проверка размещения</h2><ul id="resultIssues"></ul><p class="note" id="resultPolicy"></p></div>
+      </div>
+      <div class="tablewrap"><h2 style="font-size:15px">Станции и наблюдаемые марки</h2><table><thead><tr><th>Станция</th><th>X, px</th><th>Y, px</th><th>Марки</th></tr></thead><tbody id="resultStations"></tbody></table></div>
+    </section>
+    <div class="exports"><button id="exportScene" class="primary">Сохранить scene.json</button><button id="exportModel">Сохранить model_input.json</button><button id="exportMarks">Сохранить marks.csv</button></div>
+    <div class="grid" style="margin-top:12px"><div class="tablewrap"><h2>Координаты марок</h2><table><thead><tr><th>Марка</th><th>X, px</th><th>Y, px</th><th>Высота, м</th></tr></thead><tbody id="marks"></tbody></table></div><div><h2>Порядок действий</h2><ol class="note" style="padding-left:20px;line-height:1.6"><li>Нажмите два конца масштабной линейки.</li><li>Переключитесь на марки и отметьте центры G1–G9.</li><li>Обведите препятствия по одному, завершая каждый полигон.</li><li>Отметьте доступные площадки аналогичным способом.</li><li>Сохраните общую сцену и файл исходных сведений для моделей.</li></ol><p class="small">Если высоты отсутствуют, сохранённая сцена предназначена для планового расчёта. Файл модели не содержит высот: передаётся только для режима проектирования по снимку.</p></div></div>
+  </section>
+</main>
+<script>
+"use strict";
+const $ = id=>document.getElementById(id);
+const canvas=$("map"),ctx=canvas.getContext("2d");
+const state={image:null,width:0,height:0,scale:[],scaleOverride:null,marks:Object.fromEntries(Array.from({length:9},(_,i)=>["G"+(i+1),null])), y:{}, obstacles:[],allowed:[],draft:[],mode:"scale",preview:[],result:null,resultName:"",designName:"",previewScene:null,loadToken:0};
+let history=[];
+const ids=Object.keys(state.marks);
+for(const id of ids){const opt=document.createElement("option");opt.value=id;opt.textContent=id;$("target").append(opt)}
+for(const id of ids){
+  const tr=document.createElement("tr");tr.innerHTML="<td>"+id+"</td><td id='x"+id+"'>—</td><td id='p"+id+"'>—</td><td><input type='number' step='any' aria-label='Высота "+id+"' id='h"+id+"' placeholder='—'></td>";
+  $("marks").append(tr);$("h"+id).addEventListener("input",()=>{state.y[id]=optionalNumber("h"+id);render()})
+}
+function optionalNumber(id){const v=$(id).value.trim();return v===""?null:Number(v)}
+function snap(){return JSON.parse(JSON.stringify({scale:state.scale,scaleOverride:state.scaleOverride,marks:state.marks,obstacles:state.obstacles,allowed:state.allowed,draft:state.draft,mode:state.mode,target:$("target").value}))}
+function remember(){history.push(snap())}
+function tell(s=""){$("message").textContent=s}
+function setMode(m){if(state.draft.length){tell("Завершите текущий полигон или отмените его вершины.");return}state.mode=m;document.querySelectorAll("[data-mode]").forEach(b=>b.classList.toggle("active",b.dataset.mode===m));render()}
+document.querySelectorAll("[data-mode]").forEach(b=>b.addEventListener("click",()=>{tell("");setMode(b.dataset.mode)}))
+$("image").addEventListener("change",()=>{
+  const f=$("image").files[0];if(!f)return;
+  if(state.image && !confirm("Загрузка нового снимка удалит текущую разметку. Продолжить?"))return;
+  const url=URL.createObjectURL(f),img=new Image();
+  img.onload=()=>{state.image=img;state.width=img.naturalWidth;state.height=img.naturalHeight;canvas.width=state.width;canvas.height=state.height;
+    state.scale=[];state.scaleOverride=null;state.obstacles=[];state.allowed=[];state.draft=[];resetPreview();state.y={};for(const id of ids){state.marks[id]=null;$("h"+id).value=""}
+    $("target").value="G1";history=[];canvas.style.display="block";$("empty").style.display="none";URL.revokeObjectURL(url);setMode("scale");tell("");render()};
+  img.onerror=()=>{URL.revokeObjectURL(url);tell("Не удалось открыть изображение.")};img.src=url
+});
+function scaleValue(){if(state.scale.length!==2)return state.scaleOverride;let d=Math.hypot(state.scale[1][0]-state.scale[0][0],state.scale[1][1]-state.scale[0][1]);const m=optionalNumber("scale");return d>0&&m>0?m/d:null}
+$("scale").addEventListener("input",render);
+canvas.addEventListener("pointerdown",e=>{
+  if(!state.image)return;
+  const r=canvas.getBoundingClientRect(),p=[Math.max(0,Math.min(state.width-1,Math.round((e.clientX-r.left)*state.width/r.width))),Math.max(0,Math.min(state.height-1,Math.round((e.clientY-r.top)*state.height/r.height)))];
+  remember();tell("");
+  if(state.mode==="scale"){state.scaleOverride=null;if(state.scale.length===2)state.scale=[];state.scale.push(p)}
+  if(state.mode==="mark"){const id=$("target").value;state.marks[id]=p;const i=ids.indexOf(id);if(i<ids.length-1)$("target").value=ids[i+1]}
+  if(state.mode==="obstacle"||state.mode==="allowed")state.draft.push(p);
+  render()
+});
+$("finish").addEventListener("click",()=>{if(state.draft.length<3)return;remember();
+  (state.mode==="obstacle"?state.obstacles:state.allowed).push(state.draft);state.draft=[];tell("");render()});
+$("undo").addEventListener("click",()=>{const h=history.pop();if(!h){tell("Нет действий для отмены.");return}
+  Object.assign(state,{scale:h.scale,scaleOverride:h.scaleOverride,marks:h.marks,obstacles:h.obstacles,allowed:h.allowed,draft:h.draft,mode:h.mode});$("target").value=h.target;document.querySelectorAll("[data-mode]").forEach(b=>b.classList.toggle("active",b.dataset.mode===state.mode));tell("");render()});
+$("clear").addEventListener("click",()=>{if(!state.image)return;if(!confirm("Очистить все отметки текущего слоя?"))return;remember();
+  if(state.mode==="scale"){state.scale=[];state.scaleOverride=null}else if(state.mode==="mark"){for(const id of ids)state.marks[id]=null;$("target").value="G1"}else if(state.mode==="obstacle"){state.obstacles=[];state.draft=[]}else{state.allowed=[];state.draft=[]}render()});
+function resetPreview(){
+  state.loadToken++;
+  state.preview=[];state.result=null;state.resultName="";state.designName="";state.previewScene=null;
+  $("preview").value="";$("legacyDesign").value="";
+}
+function validPixel(p){return Array.isArray(p)&&p.length===2&&p.every(Number.isFinite)&&p[0]>=0&&p[0]<state.width&&p[1]>=0&&p[1]<state.height}
+function checkedStations(d){
+  if(!Array.isArray(d.stations)||!d.stations.length)throw Error("В файле нет массива stations с пиксельными координатами. Нужен исходный JSON ответа модели.");
+  const names=new Set();
+  return d.stations.map(s=>{
+    if(!s||typeof s.id!=="string"||!s.id.trim()||names.has(s.id)||ids.includes(s.id))throw Error("Отсутствующий, повторный или конфликтующий идентификатор станции.");
+    if(!validPixel(s.pixel))throw Error("Станция "+s.id+": координаты отсутствуют или выходят за границы исходного снимка.");
+    names.add(s.id);return {id:s.id,pixel:s.pixel.slice()};
+  });
+}
+function resultFile(d){return !!(d&&typeof d==="object"&&d.spectral&&typeof d.spectral==="object"&&d.connections_station_mark&&typeof d.connections_station_mark==="object"&&!Array.isArray(d.connections_station_mark))}
+function validateResult(d){
+  const stationIds=Object.keys(d.connections_station_mark);
+  if(d.issues!=null&&!Array.isArray(d.issues))throw Error("Некорректное поле замечаний.");
+  if(!stationIds.length||stationIds.some(id=>!id.trim()||ids.includes(id))||!Number.isInteger(d.station_count)||stationIds.length!==d.station_count)throw Error("В результате не совпадает число станций.");
+  if(!Object.values(d.connections_station_mark).every(list=>Array.isArray(list)&&list.every(g=>typeof g==="string"&&ids.includes(g))))throw Error("Некорректный перечень связей с марками.");
+  if(!Array.isArray(d.station_links_in_visibility_model)||!d.station_links_in_visibility_model.every(p=>Array.isArray(p)&&p.length===2&&p[0]!==p[1]&&p.every(id=>stationIds.includes(id))))throw Error("Некорректные межстанционные связи.");
+  if(d.image_size_px!=null&&(!Array.isArray(d.image_size_px)||d.image_size_px.length!==2||d.image_size_px[0]!==state.width||d.image_size_px[1]!==state.height))throw Error("Размер снимка в результате не совпадает с загруженным изображением.");
+  if(d.marks!=null&&(!Array.isArray(d.marks)||d.marks.length!==ids.length||!ids.every(id=>d.marks.some(m=>m.id===id&&validPixel(m.pixel)))))throw Error("В файле расчёта некорректные координаты марок.");
+  return d;
+}
+function matchStations(stations,result){
+  const expected=Object.keys(result.connections_station_mark);
+  if(stations.length!==expected.length||!stations.every(s=>expected.includes(s.id)))throw Error("Идентификаторы станций не соответствуют файлу расчёта. Выберите исходный ответ именно этого варианта.");
+}
+function sceneSignature(){return JSON.stringify({width:state.width,height:state.height,marks:state.marks,scale:scaleValue(),obstacles:state.obstacles,allowed:state.allowed,stations:optionalNumber("stationCount"),sep:optionalNumber("sep"),dist:optionalNumber("dist"),ang:optionalNumber("ang"),height:optionalNumber("height"),y:state.y,basis:$("basis").value})}
+function compatibilityWarnings(d){
+  const warnings=[];
+  const scale=scaleValue();
+  if(Number.isFinite(d.metres_per_pixel)&&scale!==null&&Math.abs(scale-d.metres_per_pixel)>Math.max(1e-9,Math.abs(d.metres_per_pixel)*1e-6))warnings.push("Масштаб текущей сцены отличается от масштаба расчёта.");
+  if(d.marks&&d.marks.some(m=>state.marks[m.id]&&(Math.abs(state.marks[m.id][0]-m.pixel[0])>1e-6||Math.abs(state.marks[m.id][1]-m.pixel[1])>1e-6)))warnings.push("Координаты марок текущей сцены отличаются от координат расчёта.");
+  if(optionalNumber("stationCount")!==d.station_count)warnings.push("Число станций в настройках отличается от результата расчёта.");
+  if(d.distance_sigma_mm!=null&&optionalNumber("dist")!==d.distance_sigma_mm||d.angle_sigma_arcsec!=null&&optionalNumber("ang")!==d.angle_sigma_arcsec)warnings.push("СКП текущей сцены отличаются от настроек расчёта.");
+  return warnings;
+}
+function markPositions(){
+  const positions={...state.marks};
+  if(state.result?.marks)for(const m of state.result.marks){positions[m.id]=m.pixel}
+  return positions;
+}
+function clearResultState(){state.preview=[];state.result=null;state.resultName="";state.designName="";state.previewScene=null;$("legacyDesign").value="";}
+function translateIssue(t){
+  return String(t)
+    .replace("station outside permitted areas","станция вне допустимых зон")
+    .replace("station in/on mapped obstacle","станция внутри или на границе препятствия")
+    .replace("Station graph disconnected under supplied visibility model","Граф межстанционных связей не связан в принятой модели видимости.")
+    .replace("At least one station sees no marks","Есть станция, с которой не наблюдается ни одна марка.")
+    .replace("At least one mark is uncovered","Есть ненаблюдаемая марка.")
+    .replace("Wrong station count","Неверное число станций")
+    .replace("station separation <","расстояние между станциями <");
+}
+function stationHasIssue(id){return (state.result?.issues||[]).some(t=>String(t).startsWith(id+":")||String(t).startsWith(id+"-")||String(t).split(":")[0].endsWith("-"+id))}
+function showResult(){
+  const d=state.result;
+  $("resultPanel").hidden=!d;
+  $("legacyDesignWrap").hidden=!d||Array.isArray(d.stations);
+  const hasGeometry=!!d&&state.preview.length>0;
+  $("layerOptions").hidden=!hasGeometry;
+  $("markLinkLegend").hidden=!hasGeometry||!$("showMarkLinks").checked;
+  $("stationLinkLegend").hidden=!hasGeometry||!$("showStationLinks").checked;
+  $("issueLegend").hidden=!hasGeometry||!state.preview.some(p=>stationHasIssue(p.id));
+  if(!d)return;
+  $("resultFileName").textContent=state.resultName+(state.designName?" · Координаты: "+state.designName:"");
+  const warnings=compatibilityWarnings(d);
+  if(!state.preview.length)warnings.unshift("Этот файл содержит расчёт, но не координаты станций. Слева загрузите исходный ответ модели: только тогда появится расстановка и линии.");
+  else if(!Array.isArray(d.stations))warnings.unshift("Координаты загружены отдельным файлом. Совпадение идентификаторов проверено; принадлежность к тому же эксперименту подтверждается пользователем.");
+  if(state.previewScene!==null&&state.previewScene!==sceneSignature())warnings.push("Разметка или параметры изменены после загрузки результата. Показатели относятся к прежнему расчёту.");
+  if(d.mode==="2d"&&d.spectral.nullity>3)warnings.push("Дополнительный дефект ранга: "+(d.spectral.nullity-3)+".");
+  $("resultWarning").textContent=warnings.join(" ");$("resultWarning").hidden=!warnings.length;
+  const fmt=x=>x==="inf"?"∞":x==null?"—":typeof x==="boolean"?(x?"Да":"Нет"):typeof x==="number"?x.toLocaleString("ru-RU",{maximumFractionDigits:2}):String(x);
+  const k=d.mode==="2d"?"K4":"K8",metric=d.mode==="2d"?d.spectral.K4_planar:d.spectral.K8;
+  const rows=[
+    ["Расчёт",d.mode==="2d"?"Плановый (2D)":d.mode==="3d"?"Пространственный (3D)":"—"],
+    ["Станций",d.station_count],["Марок, наблюдаемых хотя бы раз",fmt(d.covered_marks)+" из "+fmt(d.mark_count)],
+    ["Марок, наблюдаемых с ≥ 2 станций",d.repeated_marks],["Связность графа станций",d.station_graph_connected],
+    ["Проверка размещения",d.planning_checks_passed===true?"Пройдена":d.planning_checks_passed===false?"Есть замечания":"—"],
+    ["Ранг нормальной матрицы",d.spectral.rank],["Дефект ранга",d.spectral.nullity],
+    ["Число обусловленности "+k,metric],
+    ["Отношение положительных собственных чисел (справочно)",d.spectral.positive_spectrum_condition]
+  ];
+  const appendRow=(body,values)=>{const tr=document.createElement("tr");for(const x of values){const td=document.createElement("td");td.textContent=x;tr.append(td)}body.append(tr)};
+  $("resultMetrics").replaceChildren();for(const row of rows)appendRow($("resultMetrics"),row.map(fmt));
+  $("resultIssues").replaceChildren();
+  const issues=Array.isArray(d.issues)?d.issues:[];
+  for(const t of issues.length?issues:[d.planning_checks_passed===true?"Замечаний в отчёте нет.":"Сведения о замечаниях отсутствуют."]){const li=document.createElement("li");li.textContent=translateIssue(t);$("resultIssues").append(li)}
+  $("resultPolicy").textContent=d.station_pairs_policy==="source"?"В матрице N учтены все пары станций. На снимке отображаются только связи, прошедшие проверку видимости.":d.station_pairs_policy==="visible"?"В матрице N учтены только пары станций, прошедшие проверку видимости.":"";
+  $("resultStations").replaceChildren();
+  const byId=new Map(state.preview.map(s=>[s.id,s.pixel]));
+  for(const [id,marks] of Object.entries(d.connections_station_mark))appendRow($("resultStations"),[id,fmt(byId.get(id)?.[0]),fmt(byId.get(id)?.[1]),marks.join(", ")||"—"]);
+}
+$("preview").addEventListener("change",async()=>{
+  const f=$("preview").files[0];if(!f)return;const token=++state.loadToken;
+  try{
+    if(!state.image)throw Error("Сначала загрузите исходный снимок.");
+    const d=JSON.parse((await f.text()).replace(/^﻿/,""));
+    if(token!==state.loadToken)return;
+    if(!d||typeof d!=="object")throw Error("Ожидается JSON-объект.");
+    if(resultFile(d)){
+      const r=validateResult(d);
+      let selected=[];
+      if(Array.isArray(d.stations)){selected=checkedStations(d);matchStations(selected,r)}
+      clearResultState();state.result=r;state.resultName=f.name;state.preview=selected;state.previewScene=sceneSignature();
+      tell(selected.length?"Результат загружен. Станции и связи показаны на снимке.":"Результат загружен. Для нанесения станций выберите исходный ответ модели в дополнительном поле слева.");
+    }else if(Array.isArray(d.stations)){
+      if(d.image_size_px&&(d.image_size_px[0]!==state.width||d.image_size_px[1]!==state.height))throw Error("Размер исходного снимка не совпадает с размером в файле.");
+      const selected=checkedStations(d);
+      clearResultState();state.preview=selected;state.designName=f.name;
+      tell("Загружены позиции "+selected.length+" станций. Для отображения рассчитанных связей загрузите новый файл результата.");
+    }else{
+      throw Error("Ожидается ответ модели (stations) или результат расчёта (spectral и connections_station_mark).");
+    }
+    render();
+  }catch(e){if(token===state.loadToken){clearResultState();render();tell("Не удалось загрузить файл: "+e.message)}}
+});
+$("legacyDesign").addEventListener("change",async()=>{
+  const f=$("legacyDesign").files[0];if(!f||!state.result)return;const token=++state.loadToken;
+  try{
+    const d=JSON.parse((await f.text()).replace(/^﻿/,""));
+    if(token!==state.loadToken)return;
+    const selected=checkedStations(d);matchStations(selected,state.result);
+    if(d.image_size_px&&(d.image_size_px[0]!==state.width||d.image_size_px[1]!==state.height))throw Error("Этот ответ относится к другому размеру снимка.");
+    if(!confirm("Подтвердите: это тот самый исходный ответ модели, по которому был сформирован загруженный результат расчёта.")){$("legacyDesign").value="";return}
+    state.preview=selected;state.designName=f.name;tell("Исходные позиции и рассчитанные связи загружены.");render();
+  }catch(e){if(token===state.loadToken){state.preview=[];state.designName="";render();tell("Не удалось добавить координаты: "+e.message)}}
+});
+$("removePreview").addEventListener("click",()=>{resetPreview();tell("");render()});
+for(const id of ["showMarkLinks","showStationLinks","stationCount","sep","dist","ang","height","basis"])$(id).addEventListener("change",render);
+function render(){
+  const s=scaleValue();for(const id of ids){$("x"+id).textContent=state.marks[id]?.[0]??"—";$("p"+id).textContent=state.marks[id]?.[1]??"—"}
+  $("finish").disabled=state.draft.length<3;
+  showResult();
+  if(!state.image)return;
+  ctx.clearRect(0,0,state.width,state.height);ctx.drawImage(state.image,0,0);
+  const k=Math.max(1,state.width/1100);
+  const path=(points,stroke,fill,close=true)=>{if(!points.length)return;ctx.beginPath();ctx.moveTo(...points[0]);for(const p of points.slice(1))ctx.lineTo(...p);if(close)ctx.closePath();ctx.lineWidth=2.1*k;ctx.strokeStyle=stroke;if(fill&&close){ctx.fillStyle=fill;ctx.fill()}ctx.stroke()};
+  const point=(p,label,color)=>{ctx.beginPath();ctx.arc(p[0],p[1],4.5*k,0,Math.PI*2);ctx.fillStyle=color;ctx.fill();ctx.lineWidth=1.3*k;ctx.strokeStyle="#102733";ctx.stroke();ctx.font="bold "+(15*k)+"px Arial";ctx.textBaseline="bottom";ctx.lineWidth=3*k;ctx.strokeStyle="#102733";ctx.strokeText(label,p[0]+7*k,p[1]-4*k);ctx.fillStyle=color;ctx.fillText(label,p[0]+7*k,p[1]-4*k)};
+  for(const poly of state.allowed)path(poly,"#38dc95","rgba(36,190,130,0.18)");
+  for(const poly of state.obstacles)path(poly,"#ff5955","rgba(238,71,65,0.25)");
+  path(state.draft,state.mode==="allowed"?"#38dc95":"#ff5955",null,false);for(const p of state.draft)point(p,"",state.mode==="allowed"?"#38dc95":"#ff5955");
+  if(state.scale.length===2)path(state.scale,"#ffdf25",null,false);state.scale.forEach((p,i)=>point(p,"М"+(i+1),"#ffdf25"));
+  const byId=new Map(state.preview.map(s=>[s.id,s.pixel]));
+  const mappedMarks=markPositions();
+  if(state.result&&byId.size){
+    if($("showMarkLinks").checked){
+      for(const [id,marks] of Object.entries(state.result.connections_station_mark)){
+        const a=byId.get(id);if(!a)continue;
+        for(const g of marks){const b=mappedMarks[g];if(b)path([a,b],"rgba(37,220,244,0.85)",null,false)}
+      }
+    }
+    if($("showStationLinks").checked){
+      ctx.setLineDash([7*k,5*k]);
+      for(const [a,b] of state.result.station_links_in_visibility_model){if(byId.has(a)&&byId.has(b))path([byId.get(a),byId.get(b)],"#dfb2ff",null,false)}
+      ctx.setLineDash([]);
+    }
+  }
+  for(const id of ids)if(state.marks[id])point(state.marks[id],id,"#29e7ff");
+  for(const id of ids)if(!state.marks[id]&&mappedMarks[id]&&state.preview.length)point(mappedMarks[id],id,"#29e7ff");
+  for(const p of state.preview)point(p.pixel,String(p.id),stationHasIssue(p.id)?"#ff637c":"#ffad40");
+  const info={scale:"Отметьте два конца масштабного отрезка.",mark:"Укажите центр "+$("target").value+".",obstacle:"Добавляйте вершины контура препятствия.",allowed:"Добавляйте вершины допустимой площадки."};
+  $("status").textContent=info[state.mode]+"\nРазмер: "+state.width+" × "+state.height+" px | Масштаб: "+(s===null?"не определён":s.toFixed(6)+" м/px")+" | Марки: "+ids.filter(id=>state.marks[id]).length+"/9 | Препятствия: "+state.obstacles.length+" | Площадки: "+state.allowed.length;
+}
+$("target").addEventListener("change",()=>{if(state.mode==="mark")render()});
+function scene(){
+  if(!state.image)throw Error("Загрузите снимок.");
+  const sc=scaleValue();if(!sc)throw Error("Отметьте два разных конца масштабной линейки.");
+  if(ids.some(id=>!state.marks[id]))throw Error("Отметьте все девять марок.");
+  if(state.draft.length)throw Error("Завершите текущий полигон.");
+  if(!state.obstacles.length)throw Error("Для данного объекта обведите хотя бы один контур препятствия.");
+  const stationCount=optionalNumber("stationCount");
+  if(!Number.isInteger(stationCount)||stationCount<2)throw Error("Количество станций должно быть целым и не меньше двух.");
+  for(const key of ["sep","dist","ang"]){if(!(optionalNumber(key)>0))throw Error("Минимальное расстояние и СКП должны быть положительными.")}
+  return {name:$("name").value,scale_endpoints_px:state.scale,scale_bar_length_m:optionalNumber("scale"),image_size_px:[state.width,state.height],origin_px:[0,0],metres_per_pixel:sc,station_count:stationCount,min_station_separation_m:optionalNumber("sep"),max_target_distance_m:80,max_vertical_angle_deg:60,max_station_link_m:100,distance_sigma_mm:optionalNumber("dist"),angle_sigma_arcsec:optionalNumber("ang"),height_basis:$("basis").value.trim()||null,default_station_y_m:optionalNumber("height"),marks:ids.map(id=>({id,pixel:state.marks[id],y_m:state.y[id]??null})),obstacle_polygons_px:state.obstacles,allowed_polygons_px:state.allowed}
+}
+function download(name,body,type){const a=document.createElement("a");const url=URL.createObjectURL(new Blob([body],{type}));a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500)}
+function exportFile(kind){try{const d=scene();
+  if(kind==="scene"){download("scene.json",JSON.stringify(d,null,2)+"\n","application/json")}
+  else if(kind==="model"){const m={image_size_px:d.image_size_px,metres_per_pixel:d.metres_per_pixel,station_count:d.station_count,min_station_separation_m:d.min_station_separation_m,max_target_distance_m:d.max_target_distance_m,distance_sigma_mm:d.distance_sigma_mm,angle_sigma_arcsec:d.angle_sigma_arcsec,marks:d.marks.map(({id,pixel})=>({id,pixel}))};download("model_input.json",JSON.stringify(m,null,2)+"\n","application/json")}
+  else{download("marks.csv","mark_id;pixel_x;pixel_y;y_m\n"+d.marks.map(m=>[m.id,...m.pixel,m.y_m??""].join(";")).join("\n")+"\n","text/csv")}
+  tell(state.allowed.length?"Файл сформирован.":"Файл сформирован. Допустимые зоны не размечены, поэтому проверка мест установки ограничена препятствиями и краями снимка.")
+}catch(e){tell(e.message)}}
+
+$("importScene").addEventListener("change",async()=>{const f=$("importScene").files[0];if(!f)return;
+try {
+ if(!state.image)throw Error("Сначала загрузите тот же исходный снимок.");
+ const d=JSON.parse(await f.text());
+ if(!Array.isArray(d.image_size_px)||d.image_size_px[0]!==state.width||d.image_size_px[1]!==state.height)throw Error("Размер сцены не совпадает с исходным снимком.");
+ const point=p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite)&&p[0]>=0&&p[0]<state.width&&p[1]>=0&&p[1]<state.height;
+ if(!Array.isArray(d.marks)||d.marks.length!==ids.length||!ids.every(id=>d.marks.some(m=>m.id===id&&point(m.pixel))))throw Error("В сцене некорректные координаты марок.");
+ if(!Number.isFinite(d.metres_per_pixel)||d.metres_per_pixel<=0)throw Error("Некорректный масштаб.");
+ const polygons=v=>Array.isArray(v)&&v.every(poly=>Array.isArray(poly)&&poly.length>=3&&poly.every(point));
+ if(!polygons(d.obstacle_polygons_px)||!polygons(d.allowed_polygons_px||[]))throw Error("Некорректные полигоны.");
+ if(!confirm("Заменить текущую разметку данными scene.json?"))return;
+ state.scale=Array.isArray(d.scale_endpoints_px)&&d.scale_endpoints_px.length===2&&d.scale_endpoints_px.every(point)?d.scale_endpoints_px:[];
+ state.scaleOverride=d.metres_per_pixel;
+ if(Number.isFinite(d.scale_bar_length_m)&&d.scale_bar_length_m>0)$("scale").value=d.scale_bar_length_m;
+ for(const id of ids){const m=d.marks.find(m=>m.id===id);state.marks[id]=m.pixel;state.y[id]=m.y_m??null;$("h"+id).value=m.y_m??""}
+ state.obstacles=d.obstacle_polygons_px;state.allowed=d.allowed_polygons_px||[];state.draft=[];resetPreview();history=[];
+ $("name").value=d.name||"Объект";$("stationCount").value=d.station_count??6;$("sep").value=d.min_station_separation_m??8;
+ $("dist").value=d.distance_sigma_mm??2;$("ang").value=d.angle_sigma_arcsec??2;$("basis").value=d.height_basis??"";$("height").value=d.default_station_y_m??"";
+ render();tell("Сцена загружена. Проверьте, что это та же самая версия снимка.");
+}catch(e){tell("Не удалось загрузить сцену: "+e.message)}});
+
+$("exportScene").addEventListener("click",()=>exportFile("scene"));$("exportModel").addEventListener("click",()=>exportFile("model"));$("exportMarks").addEventListener("click",()=>exportFile("csv"));
+</script>
+</body>
+</html>

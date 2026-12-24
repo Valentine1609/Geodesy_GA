@@ -1,0 +1,28 @@
+{
+  "name": "Name of fixed image and scenario",
+  "image_size_px": [1549, 718],
+  "origin_px": [0, 0],
+  "metres_per_pixel": null,
+  "station_count": 6,
+  "min_station_separation_m": 8,
+  "max_target_distance_m": 80,
+  "max_vertical_angle_deg": 60,
+  "max_station_link_m": 100,
+  "distance_sigma_mm": 2,
+  "angle_sigma_arcsec": 2,
+  "height_basis": null,
+  "default_station_y_m": null,
+  "marks": [
+    {"id": "G1", "pixel": null, "y_m": null},
+    {"id": "G2", "pixel": null, "y_m": null},
+    {"id": "G3", "pixel": null, "y_m": null},
+    {"id": "G4", "pixel": null, "y_m": null},
+    {"id": "G5", "pixel": null, "y_m": null},
+    {"id": "G6", "pixel": null, "y_m": null},
+    {"id": "G7", "pixel": null, "y_m": null},
+    {"id": "G8", "pixel": null, "y_m": null},
+    {"id": "G9", "pixel": null, "y_m": null}
+  ],
+  "obstacle_polygons_px": [],
+  "allowed_polygons_px": []
+}
